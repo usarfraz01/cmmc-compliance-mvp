@@ -1,0 +1,1902 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IronTrust Cyber — CMMC Compliance Platform</title>
+  <script>
+    tailwind = { config: {
+      theme: {
+        extend: {
+          colors: {
+            navy: {
+              950: '#060E1A',
+              900: '#0A1628',
+              800: '#0D1E35',
+              700: '#112240',
+              600: '#1A3050',
+              500: '#1E3A5F',
+            },
+            teal: {
+              DEFAULT: '#00A896',
+              400: '#00C4B0',
+              600: '#008C7E',
+            }
+          },
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          }
+        }
+      }
+    }};
+  </script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/recharts@2.10.4/umd/Recharts.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: 'Inter', sans-serif; background-color: #0A1628; color: #CBD5E1; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0D1E35; }
+    ::-webkit-scrollbar-thumb { background: #1A3050; }
+    ::-webkit-scrollbar-thumb:hover { background: #00A896; }
+    .mono { font-family: 'JetBrains Mono', monospace; }
+    .teal-glow { box-shadow: 0 0 20px rgba(0,168,150,0.15); }
+    .card { background: #0D1E35; border: 1px solid #1A3050; }
+    .card-hover:hover { border-color: rgba(0,168,150,0.35); }
+    .gauge-ring { transform-origin: center; transform: rotate(-90deg); }
+    .fade-in { animation: fadeIn 0.3s ease; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+    .artifact-block { font-family: 'JetBrains Mono', monospace; font-size: 12px; line-height: 1.7; background: #060E1A; border: 1px solid #1A3050; color: #94A3B8; white-space: pre-wrap; padding: 24px; }
+    .nav-link { position: relative; }
+    .nav-link::after { content: ''; position: absolute; bottom: -2px; left: 0; right: 0; height: 2px; background: #00A896; transform: scaleX(0); transition: transform 0.2s; }
+    .nav-link.active::after { transform: scaleX(1); }
+    .row-expand { cursor: pointer; transition: background 0.15s; }
+    .row-expand:hover { background: rgba(26,48,80,0.6); }
+  </style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const { useState, useCallback, useContext, createContext } = React;
+const ModeCtx  = createContext(true); // true = Advanced, false = Easy
+const ScoreCtx = createContext(73);   // live compliance score
+
+/* ─────────────────── DATA ─────────────────── */
+
+const DEVICES = [
+  {
+    id: 1, name: 'Cisco ASR 1001-X', type: 'Network Router',
+    vendor: 'Cisco Systems, Inc.', model: 'ASR 1001-X',
+    firmware: 'IOS XE 16.09.04', lastKnownGoodFirmware: 'IOS XE 16.12.06a',
+    lastChecked: '2026-04-11  14:32 UTC', lastCheckIn: '6 min ago',
+    softwareStack: ['IOS XE Web UI 16.09.04', 'SSH Server v2.0', 'NETCONF/YANG 16.09', 'IOS PKI Module'],
+    vulnCount: 2, deviceScore: 62,
+    controlsAffected: ['AC.1.001','CM.2.061','SC.3.177'],
+    status: 'at-risk',
+    controls: [
+      { id:'AC.1.001', desc:'Limit information system access to authorized users', status:'Partial',
+        gap:'ACL rules contain 3 overly-permissive entries on VLAN 20 allowing unrestricted lateral movement between zones.' },
+      { id:'CM.2.061', desc:'Establish and maintain baseline configurations and inventories', status:'Partial',
+        gap:'Running configuration diverges from approved baseline. Unauthorized NTP server (203.0.113.99) detected.' },
+      { id:'SC.3.177', desc:'Employ FIPS-validated cryptography when protecting CUI', status:'Compliant',
+        gap:'AES-256 encryption verified on all management plane interfaces. No gap identified.' },
+    ]
+  },
+  {
+    id: 2, name: 'Siemens S7-1500 PLC', type: 'Industrial Controller',
+    vendor: 'Siemens AG', model: 'S7-1500 CPU 1516-3 PN/DP',
+    firmware: 'V2.8.1 (Unauthorized)', lastKnownGoodFirmware: 'V2.7.4',
+    lastChecked: '2026-04-11  09:15 UTC', lastCheckIn: '22h ago',
+    softwareStack: ['TIA Portal Runtime V16', 'Profinet Stack 2.8', 'OPC UA Server 1.03', 'S7 Comm v4.0'],
+    vulnCount: 2, deviceScore: 28,
+    controlsAffected: ['CM.2.061','CM.2.062','MA.2.112','SI.2.216'],
+    status: 'non-compliant',
+    controls: [
+      { id:'CM.2.061', desc:'Establish and maintain baseline configurations and inventories', status:'Non-Compliant',
+        gap:'Firmware V2.8.1 is not on the approved firmware list. Approved version is V2.9.2.' },
+      { id:'CM.2.062', desc:'Establish and maintain a system component inventory', status:'Non-Compliant',
+        gap:'Device was not registered in the asset inventory prior to deployment on the OT network.' },
+      { id:'MA.2.112', desc:'Ensure equipment removed for maintenance is sanitized', status:'Partial',
+        gap:'Maintenance log for service event 2026-02-14 is incomplete. Post-maintenance integrity check missing.' },
+      { id:'SI.2.216', desc:'Monitor organizational systems to detect attacks and indicators of attack', status:'Non-Compliant',
+        gap:'No integrity monitoring agent deployed. Device is not reporting to SIEM. Full monitoring blind spot.' },
+    ]
+  },
+  {
+    id: 3, name: 'Dell PowerEdge R740', type: 'Application Server',
+    vendor: 'Dell Technologies, Inc.', model: 'PowerEdge R740',
+    firmware: 'BIOS 2.10.1 / iDRAC 4.40.00', lastKnownGoodFirmware: 'BIOS 2.10.1 / iDRAC 4.40.00',
+    lastChecked: '2026-04-12  07:00 UTC', lastCheckIn: 'Just now',
+    softwareStack: ['iDRAC Service Module 4.2', 'Dell OpenManage 3.10', 'RHEL 8.8 Kernel 4.18', 'OpenSSH 8.7p1'],
+    vulnCount: 0, deviceScore: 95,
+    controlsAffected: ['AC.2.005','AU.2.041','CM.2.061'],
+    status: 'compliant',
+    controls: [
+      { id:'AC.2.005', desc:'Employ the principle of least privilege, including for specific security functions', status:'Compliant',
+        gap:'Role-based access controls verified. iDRAC accounts limited to named administrators. No gap identified.' },
+      { id:'AU.2.041', desc:'Ensure that the actions of individual users can be uniquely traced', status:'Compliant',
+        gap:'Syslog forwarding to SIEM verified. 90-day online / 365-day archive retention policy active.' },
+      { id:'CM.2.061', desc:'Establish and maintain baseline configurations and inventories', status:'Compliant',
+        gap:'BIOS and iDRAC firmware match approved baseline v2026-Q1. Configuration attestation current.' },
+    ]
+  },
+  {
+    id: 4, name: 'TP-Link EAP670', type: 'Wireless Access Point',
+    vendor: 'TP-Link Technologies Co.', model: 'EAP670 v1.0',
+    firmware: '1.0.2 Build 20220805', lastKnownGoodFirmware: '1.0.13 Build 20230220',
+    lastChecked: '2026-04-10  22:47 UTC', lastCheckIn: '1d 9h ago',
+    softwareStack: ['Omada Controller Agent 4.2.8', 'OpenSSL 1.0.2k', 'BusyBox 1.19.2', 'hostapd 2.9'],
+    vulnCount: 3, deviceScore: 15,
+    controlsAffected: ['AC.1.001','AC.2.006','IA.3.083','SC.3.187'],
+    status: 'non-compliant',
+    controls: [
+      { id:'AC.1.001', desc:'Limit information system access to authorized users', status:'Non-Compliant',
+        gap:'WPA2-PSK in use on CUI SSID. No 802.1X/EAP authentication configured.' },
+      { id:'AC.2.006', desc:'Use session lock with pattern-hiding displays after inactivity', status:'Non-Compliant',
+        gap:'Management web interface has no session timeout configured. Idle sessions remain open indefinitely.' },
+      { id:'IA.3.083', desc:'Employ replay-resistant authentication mechanisms for network access', status:'Non-Compliant',
+        gap:'Firmware predates CVE-2022-36158 patch. Management interface exposed to unauthenticated RCE.' },
+      { id:'SC.3.187', desc:'Establish and manage cryptographic keys for required cryptography', status:'Non-Compliant',
+        gap:'Default SSID and factory PSK detected. No key rotation schedule in place.' },
+    ]
+  },
+  {
+    id: 5, name: 'Palo Alto PA-3260', type: 'Next-Gen Firewall',
+    vendor: 'Palo Alto Networks, Inc.', model: 'PA-3260',
+    firmware: 'PAN-OS 10.1.3', lastKnownGoodFirmware: 'PAN-OS 10.1.3',
+    lastChecked: '2026-04-12  06:45 UTC', lastCheckIn: '15 min ago',
+    softwareStack: ['PAN-OS Base 10.1.3', 'GlobalProtect VPN 6.1.3', 'Threat Prevention 8789', 'WildFire Client 861'],
+    vulnCount: 1, deviceScore: 91,
+    controlsAffected: ['AC.1.001','AU.2.042','SC.3.177','SC.3.180'],
+    status: 'compliant',
+    controls: [
+      { id:'AC.1.001', desc:'Limit information system access to authorized users', status:'Compliant',
+        gap:'Security policies verified. Default deny-all rule active. Zone segmentation confirmed across all CUI segments.' },
+      { id:'AU.2.042', desc:'Create and retain system audit logs to enable monitoring and investigation', status:'Compliant',
+        gap:'Panorama SIEM forwarding active. Threat, traffic, and URL logs retained for 365 days.' },
+      { id:'SC.3.177', desc:'Employ FIPS-validated cryptography when protecting CUI', status:'Compliant',
+        gap:'FIPS-CC mode enabled. TLS 1.2+ enforced on all management and data plane interfaces.' },
+      { id:'SC.3.180', desc:'Implement cryptographic mechanisms to prevent unauthorized disclosure during transmission', status:'Compliant',
+        gap:'IPSec VPN configured with AES-256/SHA-256. IKEv2 enforced. No gaps identified.' },
+    ]
+  },
+];
+
+const CONTROL_FAMILIES = [
+  { id:'AC', name:'Access Control',                 easyName:'Who Can Log In',       score:68, total:22, satisfied:15 },
+  { id:'AU', name:'Audit & Accountability',          easyName:'Activity Logging',     score:82, total:9,  satisfied:7  },
+  { id:'CM', name:'Configuration Management',        easyName:'Device Settings',      score:45, total:11, satisfied:5  },
+  { id:'IA', name:'Identification & Authentication', easyName:'Passwords & Identity', score:91, total:11, satisfied:10 },
+  { id:'IR', name:'Incident Response',               easyName:'Incident Response',    score:55, total:3,  satisfied:2  },
+  { id:'MA', name:'Maintenance',                     easyName:'Device Maintenance',   score:78, total:6,  satisfied:5  },
+  { id:'MP', name:'Media Protection',                easyName:'Data Storage Safety',  score:88, total:9,  satisfied:8  },
+  { id:'PS', name:'Personnel Security',              easyName:'Staff Screening',      score:95, total:2,  satisfied:2  },
+  { id:'PE', name:'Physical Protection',             easyName:'Physical Security',    score:72, total:6,  satisfied:4  },
+  { id:'RA', name:'Risk Assessment',                 easyName:'Risk Reviews',         score:60, total:3,  satisfied:2  },
+  { id:'SC', name:'System & Comm. Protection',       easyName:'Network Security',     score:65, total:16, satisfied:10 },
+  { id:'SI', name:'System & Info. Integrity',        easyName:'Threat Detection',     score:70, total:7,  satisfied:5  },
+];
+
+const RECENT_ALERTS = [
+  { id:1, time:'09:15', type:'FIRMWARE',
+    msg:'Unauthorized firmware V2.8.1 detected on Siemens S7-1500 PLC — CM.2.061 violated',
+    easyMsg:'Factory controller is running unapproved software — your DoD contract is at risk', sev:'high' },
+  { id:2, time:'22:47', type:'VULN',
+    msg:'CVE-2022-36158 unpatched on TP-Link EAP670 AP — IA.3.083 at risk',
+    easyMsg:'Wireless router has a serious security flaw — someone could take control of it remotely', sev:'high' },
+  { id:3, time:'14:32', type:'DRIFT',
+    msg:'Configuration drift detected on Cisco ASR 1001-X — CM.2.061 baseline mismatch',
+    easyMsg:'Network router settings were changed without authorization', sev:'medium' },
+  { id:4, time:'07:00', type:'ATTEST',
+    msg:'Dell PowerEdge R740 BIOS attestation overdue by 12 days — MA.2.112 pending',
+    easyMsg:'Server security check is overdue by 12 days — paperwork gap only', sev:'low' },
+];
+
+const ALERTS = [
+  {
+    id:1, severity:'high',
+    title:'Unauthorized firmware on Siemens S7-1500 PLC',
+    easyTitle:'Factory controller is running unapproved software',
+    device:'Siemens S7-1500 PLC', control:'CM.2.061', time:'2026-04-11  09:15 UTC',
+    description:'Firmware version V2.8.1 is not on the approved firmware inventory. Approved version is V2.9.2. Unapproved firmware may contain unmitigated CVEs and violates the CM baseline.',
+    easyDescription:'The Siemens industrial controller on your factory floor is running software that was never approved or security-tested by your IT team. This violates your DoD contract requirements and could expose your facility to unpatched security vulnerabilities.',
+    action:'Immediately quarantine device from CUI network segments. Coordinate with OT team to schedule downtime for firmware update to V2.9.2. Obtain vendor signature verification before re-deployment. Update CM plan to include PLC firmware approval workflow and expand asset inventory to all OT endpoints.',
+    easyAction:'During your next planned maintenance window, reinstall the approved software version (V2.9.2) on this device. Until then, consider disconnecting it from your main network. Contact your IT security team right away — this is urgent.',
+    effortHours: 6, scoreGain: 8,
+  },
+  {
+    id:2, severity:'high',
+    title:'TP-Link EAP670 vulnerable — CVE-2022-36158',
+    easyTitle:'Wireless router has a critical security flaw',
+    device:'TP-Link EAP670', control:'IA.3.083', time:'2026-04-10  22:47 UTC',
+    description:'AP running firmware 1.0.2 Build 20220805 predates the CVE-2022-36158 patch. Remote unauthenticated command execution via management interface on port 80/443. PSK and default SSID also detected.',
+    easyDescription:'Your TP-Link wireless access point has a known security hole that could let a hacker take complete control of the device without needing a password. It hasn\'t been updated since August 2022, which is putting your whole network at risk.',
+    action:'Disable management access from untrusted VLANs immediately. Update firmware to 1.0.13 Build 20230220 or later. Replace WPA2-PSK with 802.1X/EAP-TLS. Rotate all PSKs. This device must not remain in CUI processing areas until all findings are fully remediated.',
+    easyAction:'Update the wireless router software immediately — this is the most urgent fix on your list. Until the update is done, move it off any network that handles sensitive DoD information. Also change the Wi-Fi password to something long and unique.',
+    effortHours: 4, scoreGain: 6,
+  },
+  {
+    id:3, severity:'medium',
+    title:'Cisco ASR 1001-X configuration drift',
+    easyTitle:'Network router settings were changed without authorization',
+    device:'Cisco ASR 1001-X', control:'CM.2.061', time:'2026-04-11  14:32 UTC',
+    description:'Running configuration differs from approved baseline. Unauthorized NTP server (203.0.113.99) was added and ACL entries on VLAN 20 permit unrestricted inter-zone traffic, violating least-privilege network segmentation.',
+    easyDescription:'Someone made unauthorized changes to your main network router. They added an unknown server and relaxed security rules that are supposed to keep different parts of your network separated from each other.',
+    action:'Restore router configuration to match CM-approved baseline. Remove unauthorized NTP server and restore ACL rules. Investigate who authorized the change and update the change management log. Consider SIEM alerting on configuration change events to detect future drift within 15 minutes.',
+    easyAction:'Find out who made these changes and when. Restore the router to its approved settings by removing the unknown server and tightening the access rules. Set up automatic alerts so your team knows immediately if router settings change again.',
+    effortHours: 3, scoreGain: 4,
+  },
+  {
+    id:4, severity:'medium',
+    title:'Siemens PLC not reporting to SIEM',
+    easyTitle:'Factory controller isn\'t being monitored for attacks',
+    device:'Siemens S7-1500 PLC', control:'SI.2.216', time:'2026-04-09  11:00 UTC',
+    description:'No integrity monitoring agent deployed on the PLC. The device is not forwarding event logs to the centralized SIEM. Attack detection capability for this OT asset is non-existent.',
+    easyDescription:'Your industrial controller is not reporting security events to your monitoring system. If a hacker targets this device, your team won\'t know about it until damage is already done — there is currently no way to detect an attack on it.',
+    action:'Evaluate and deploy an OT-compatible monitoring solution (Claroty, Dragos, or equivalent). Configure protocol gateway for Profinet syslog capture. Document compensating network controls (segmentation, anomaly detection) in the SSP pending full agent deployment.',
+    easyAction:'Ask your security team to install monitoring software compatible with industrial controllers. Until that\'s done, document this gap in your security plan as a known risk. This protects you if auditors ask about it during your next assessment.',
+    effortHours: 16, scoreGain: 5,
+  },
+  {
+    id:5, severity:'low',
+    title:'Dell PowerEdge R740 BIOS attestation overdue',
+    easyTitle:'Server security check is overdue',
+    device:'Dell PowerEdge R740', control:'MA.2.112', time:'2026-04-08  07:00 UTC',
+    description:'Quarterly BIOS attestation for the Dell PowerEdge R740 is overdue by 12 days. Attestation validates firmware integrity against Dell\'s known-good hash database.',
+    easyDescription:'A routine 3-month security check on your application server hasn\'t been completed yet. This is a paperwork gap — there\'s no active security problem, but it still needs to be done to stay in good standing with your DoD contract.',
+    action:'Schedule iDRAC attestation via OpenManage Enterprise. Export the attestation report and attach to the SSP evidence package. Update the maintenance log. Attestation is a low-risk administrative gap — no immediate security impact identified.',
+    easyAction:'Run the standard security verification tool on the server (takes about 30 minutes) and save the report to your compliance records. This is a minor administrative task — there\'s no active threat, just a missed deadline.',
+    effortHours: 1, scoreGain: 2,
+  },
+  {
+    id:6, severity:'low',
+    title:'TP-Link AP default SSID and PSK in use',
+    easyTitle:'Wireless router using a weak or default password',
+    device:'TP-Link EAP670', control:'SC.3.187', time:'2026-04-10  22:47 UTC',
+    description:'Wireless scan detected default or easily-guessable SSID and a pre-shared key with insufficient entropy. No key rotation schedule documented.',
+    easyDescription:'Your wireless router is using a factory-default or easily-guessable password. Anyone who knows this password can connect to your network, including unauthorized users. There\'s also no plan in place to change the password regularly.',
+    action:'Change SSID to a non-descriptive identifier. Replace PSK with a minimum 20-character random passphrase. Establish a 90-day key rotation schedule. Document in the configuration management baseline and wireless security policy.',
+    easyAction:'Change the Wi-Fi network name to something that doesn\'t identify your company. Change the Wi-Fi password to something long and random. Set a calendar reminder to change it every 90 days and write this rule into your security policy.',
+    effortHours: 1, scoreGain: 2,
+  },
+];
+
+const ARTIFACT_DATA = {
+  AC: {
+    controlId:'AC.1.001', controlTitle:'Limit System Access to Authorized Users and Processes',
+    familyName:'Access Control', status:'Partially Implemented', responsible:'IT Security Manager / Network Operations',
+    narrative:`Apex Manufacturing LLC has implemented role-based access control (RBAC) across CUI-handling systems. Active Directory Group Policy Objects enforce least-privilege access for all Windows endpoints and servers. Network access is further controlled via Palo Alto PA-3260 security zones and access control lists on the Cisco ASR 1001-X perimeter router.\n\nAudit conducted 2026-04-11 identified three overly-permissive ACL entries on VLAN 20 that allow unrestricted inter-zone lateral movement. Additionally, the TP-Link EAP670 wireless infrastructure does not enforce 802.1X authentication, permitting any device with the pre-shared key to access the CUI network segment.\n\nRemediation is in progress under tickets #ITC-0441 and #ITC-0442. Target completion: 2026-05-01.`,
+    evidence:'AD GPO export (GPO_ACL_2026Q1.xml) | Palo Alto policy export (PA3260_policy_20260412.csv) | Network zone diagram (NetDiagram_v3.2.pdf) | Open finding #ITC-0441 (router ACL) | Open finding #ITC-0442 (802.1X)',
+    reviewer:'Sarah Chen, CISSP — Sr. Compliance Analyst', reviewDate:'2026-04-12',
+  },
+  AU: {
+    controlId:'AU.2.041', controlTitle:'Ensure Actions of Users Can Be Uniquely Traced',
+    familyName:'Audit & Accountability', status:'Implemented', responsible:'SOC Manager / IT Security Team',
+    narrative:`Apex Manufacturing LLC maintains a centralized SIEM that collects, correlates, and retains audit logs from all CUI-handling systems. All servers, network devices, and security appliances forward syslog events to the SIEM. Privileged user actions are logged with enhanced detail including session recording for administrative sessions.\n\nAudit log retention is configured for 90 days online and 365 days in cold storage, meeting NIST 800-171 requirements. Log integrity is maintained via cryptographic checksums applied at ingestion, preventing tampering.\n\nQuarterly log audits are performed by the SOC team to verify completeness and investigate anomalies. No gaps identified in this control family.`,
+    evidence:'SIEM architecture diagram (SIEM_Arch_v2.1.pdf) | Log retention policy (LogRetentionPolicy_v3.pdf) | Sample audit log export Q1 2026 | SOC audit report Q1 2026 (SOC_Audit_Q1_2026.pdf)',
+    reviewer:'Marcus Webb, CISA — Compliance Officer', reviewDate:'2026-04-12',
+  },
+  CM: {
+    controlId:'CM.2.061', controlTitle:'Establish and Maintain Baseline Configurations and Inventories',
+    familyName:'Configuration Management', status:'Partially Implemented', responsible:'Configuration Manager / Network Operations',
+    narrative:`Apex Manufacturing LLC has established approved baseline configurations for all server-class assets and primary network infrastructure. Baselines are documented in the Configuration Management Plan (CMP v4.1) and reviewed quarterly. SCAP-compliant scanning is implemented for Windows endpoints.\n\nCritical gap: the Siemens S7-1500 PLC was found running firmware V2.8.1, which is not on the approved firmware inventory list (approved: V2.9.2). The Cisco ASR 1001-X running configuration has also drifted from its approved baseline due to unauthorized changes. OT/ICS assets lack a formal firmware approval workflow.\n\nRemediation in progress: PLC firmware update scheduled, router baseline restoration underway, OT firmware approval workflow being implemented.`,
+    evidence:'CMP v4.1 (CMP_v4.1.pdf) | Baseline inventory (Baseline_Inventory_2026Q1.xlsx) | SCAP scan results | Open finding #ITC-0438 (PLC) | Open finding #ITC-0441 (router)',
+    reviewer:'Sarah Chen, CISSP — Sr. Compliance Analyst', reviewDate:'2026-04-12',
+  },
+  IA: {
+    controlId:'IA.3.083', controlTitle:'Employ Replay-Resistant Authentication Mechanisms',
+    familyName:'Identification & Authentication', status:'Partially Implemented', responsible:'Identity & Access Management Team',
+    narrative:`Apex Manufacturing LLC has implemented MFA using FIDO2/WebAuthn hardware tokens for all privileged administrative accounts. All VPN remote access sessions require MFA with TOTP as a second factor, providing replay resistance for all remote access scenarios.\n\nCritical gap: TP-Link EAP670 AP is running firmware 1.0.2 Build 20220805, predating the CVE-2022-36158 patch. This vulnerability exposes the management interface to potential replay attacks and unauthenticated RCE. Device has been flagged as High severity and isolated from CUI network segments pending remediation.`,
+    evidence:'MFA deployment summary (MFA_Deployment_Summary_2026Q1.pdf) | FIDO2 token inventory | VPN gateway MFA config screenshot | CVE-2022-36158 advisory | Open finding #ITC-0442',
+    reviewer:'Marcus Webb, CISA — Compliance Officer', reviewDate:'2026-04-12',
+  },
+  IR: {
+    controlId:'IR.2.092', controlTitle:'Establish an Operational Incident-Handling Capability',
+    familyName:'Incident Response', status:'Partially Implemented', responsible:'SOC Manager / CISO',
+    narrative:`Apex Manufacturing LLC maintains a documented Incident Response Plan (IRP v2.3) reviewed and approved by senior leadership. The SOC conducts tabletop exercises semi-annually. An incident tracking system logs, categorizes, and escalates security events across all IT assets.\n\nPrimary gap: automated incident detection does not cover OT/ICS assets. The Siemens S7-1500 PLC and other industrial controllers are not integrated with the SIEM, creating detection blind spots. Manual monitoring procedures serve as limited compensating controls for these assets pending OT SIEM integration.`,
+    evidence:'IRP v2.3 (IRP_v2.3.pdf) | Tabletop exercise AAR Q4 2025 | Incident tracking export (last 90 days) | OT asset SIEM gap assessment (OT_SIEM_Gap_2026.pdf)',
+    reviewer:'Sarah Chen, CISSP — Sr. Compliance Analyst', reviewDate:'2026-04-12',
+  },
+  MA: {
+    controlId:'MA.2.112', controlTitle:'Perform Maintenance on Organizational Systems',
+    familyName:'Maintenance', status:'Partially Implemented', responsible:'Facilities / IT Operations',
+    narrative:`Apex Manufacturing LLC maintains a documented maintenance schedule for all hardware assets. Activities are logged in the CMDB with timestamps, technician identifiers, and work performed. Physical maintenance on servers requires dual-authorization and presence of a security officer.\n\nGap identified: the Dell PowerEdge R740 quarterly BIOS attestation is overdue by 12 days. Additionally, the Siemens S7-1500 PLC maintenance log for service event 2026-02-14 is incomplete — post-maintenance sanitization and integrity check documentation is missing.`,
+    evidence:'Maintenance policy v2 (MaintenancePolicy_v2.pdf) | CMDB log export Q1 2026 | Open finding #ITC-0445 (PowerEdge attestation) | Open finding #ITC-0443 (PLC log)',
+    reviewer:'Marcus Webb, CISA — Compliance Officer', reviewDate:'2026-04-12',
+  },
+  MP: {
+    controlId:'MP.2.119', controlTitle:'Protect System Media Containing CUI',
+    familyName:'Media Protection', status:'Implemented', responsible:'Physical Security Manager / IT Security',
+    narrative:`Apex Manufacturing LLC has implemented comprehensive media protection controls. All portable media is encrypted using FIPS 140-2 validated encryption. USB port access on workstations and servers is controlled via Group Policy, requiring device whitelisting before use.\n\nPhysical media is stored in locked cabinets within the secure facility. Media containing CUI requires dual-control access and a formal check-out log. Destruction is performed using NSA-approved degaussers and cross-cut shredders. No gaps identified in this control family.`,
+    evidence:'Media protection policy v3.1 | USB device whitelist and GPO config | Media check-out log Q1 2026 | Media destruction records Q1 2026 | NSA degausser calibration certificate',
+    reviewer:'Sarah Chen, CISSP — Sr. Compliance Analyst', reviewDate:'2026-04-12',
+  },
+  PS: {
+    controlId:'PS.2.127', controlTitle:'Screen Individuals Prior to Authorizing Access to CUI Systems',
+    familyName:'Personnel Security', status:'Implemented', responsible:'Human Resources / Security Officer',
+    narrative:`Apex Manufacturing LLC requires background screening for all personnel with access to CUI-handling systems, including criminal history, employment verification, and reference checks. All CUI-access personnel must hold or be obtaining a federal security clearance.\n\nNew hire onboarding includes mandatory CMMC awareness training before CUI system access is provisioned. Annual refresher training is tracked via LMS with automated escalation to HR for non-completion. No gaps identified in this control family.`,
+    evidence:'Personnel security policy v2 | Background check vendor contract (redacted) | Security awareness training completion report FY2026 | Clearance holder roster Q1 2026 (FOUO)',
+    reviewer:'Marcus Webb, CISA — Compliance Officer', reviewDate:'2026-04-12',
+  },
+  PE: {
+    controlId:'PE.1.131', controlTitle:'Limit Physical Access to Authorized Individuals',
+    familyName:'Physical Protection', status:'Implemented', responsible:'Physical Security Manager',
+    narrative:`Apex Manufacturing LLC controls physical access to CUI-processing areas through a layered security architecture. Access to the primary server room and OT control room requires badge authentication and PIN, with all events logged in the Physical Access Control System (PACS).\n\nVisitor access requires a signed NDA, advance CISO approval, and continuous escort by cleared personnel. Security cameras cover all controlled area entry/exit points with 90-day video retention.`,
+    evidence:'Physical security plan v2.3 | PACS access log (last 30 days) | Visitor log Q1 2026 | Security camera retention policy and coverage map',
+    reviewer:'Sarah Chen, CISSP — Sr. Compliance Analyst', reviewDate:'2026-04-12',
+  },
+  RA: {
+    controlId:'RA.2.141', controlTitle:'Periodically Assess Risk to Organizational Operations and Assets',
+    familyName:'Risk Assessment', status:'Partially Implemented', responsible:'CISO / Risk Management Team',
+    narrative:`Apex Manufacturing LLC conducts annual risk assessments per NIST 800-30. The October 2025 assessment identified 14 risks: 8 remediated, 4 in active remediation, 2 accepted with documented rationale.\n\nPrimary gap: the risk assessment process has not been updated to formally include OT/ICS assets in scope. Siemens PLC and industrial control assets were assessed informally but lack quantified risk ratings and formal risk register entries. Updated scoping document is in preparation with target completion 2026-05-15.`,
+    evidence:'Risk Assessment Report Oct 2025 | Risk register Q1 2026 (RiskRegister_2026Q1.xlsx) | Risk acceptance memos | OT risk assessment scoping document (in progress)',
+    reviewer:'Marcus Webb, CISA — Compliance Officer', reviewDate:'2026-04-12',
+  },
+  SC: {
+    controlId:'SC.3.177', controlTitle:'Employ FIPS-Validated Cryptography When Protecting CUI',
+    familyName:'System & Comm. Protection', status:'Partially Implemented', responsible:'Network Security Team / IT Security',
+    narrative:`Apex Manufacturing LLC has implemented FIPS 140-2 validated cryptographic modules on all server-class systems and primary network infrastructure. The Palo Alto PA-3260 operates in FIPS-CC mode with TLS 1.2+ enforced. IPSec VPN tunnels use AES-256/SHA-256 with IKEv2.\n\nGap: TP-Link EAP670 AP does not support FIPS-validated cryptography and uses WPA2-PSK. Siemens S7-1500 PLC communications use legacy Profinet protocols without FIPS-validated encryption. Compensating controls via network segmentation and encrypted overlay tunnels are being evaluated.`,
+    evidence:'Crypto policy v2 | PA-3260 FIPS-CC mode validation | VPN config export | FIPS module inventory | Open finding #ITC-0442 (TP-Link) | OT compensating control evaluation (in progress)',
+    reviewer:'Sarah Chen, CISSP — Sr. Compliance Analyst', reviewDate:'2026-04-12',
+  },
+  SI: {
+    controlId:'SI.2.216', controlTitle:'Monitor Organizational Systems to Detect Attacks',
+    familyName:'System & Info. Integrity', status:'Partially Implemented', responsible:'SOC Manager / IT Security',
+    narrative:`Apex Manufacturing LLC operates a 24/7 SOC monitoring capability with SIEM integration for all IT assets. IDS sensors are deployed at the network perimeter and key internal segments. Automated alerting is configured for high-severity indicators of compromise.\n\nSignificant monitoring gap: the Siemens S7-1500 PLC does not have an integrity monitoring agent deployed and is not forwarding event logs to the SIEM, creating a complete blind spot for OT attacks. The SOC team is evaluating OT-compatible monitoring solutions including Claroty and Dragos for deployment in Q2 2026.`,
+    evidence:'SOC operations runbook v4 | SIEM asset coverage report 20260412 | IDS sensor deployment diagram | Open finding #ITC-0439 (PLC SIEM) | OT monitoring vendor evaluation (in progress)',
+    reviewer:'Marcus Webb, CISA — Compliance Officer', reviewDate:'2026-04-12',
+  },
+};
+
+const SCORE_HISTORY = [
+  { day:'Mar 14', score:71 }, { day:'Mar 15', score:71 }, { day:'Mar 16', score:72 },
+  { day:'Mar 17', score:72 }, { day:'Mar 18', score:73 }, { day:'Mar 19', score:73 },
+  { day:'Mar 20', score:73 }, { day:'Mar 21', score:73 }, { day:'Mar 22', score:73 },
+  { day:'Mar 23', score:73 }, { day:'Mar 24', score:73 }, { day:'Mar 25', score:74 },
+  { day:'Mar 26', score:74 }, { day:'Mar 27', score:73 },
+  { day:'Mar 28', score:65 }, /* ← CVE-2022-36158 detected — score tanks */
+  { day:'Mar 29', score:63 }, { day:'Mar 30', score:62 }, { day:'Mar 31', score:63 },
+  { day:'Apr 01', score:64 }, { day:'Apr 02', score:65 }, { day:'Apr 03', score:67 },
+  { day:'Apr 04', score:69 }, /* ← patch applied — recovery begins */
+  { day:'Apr 05', score:71 }, { day:'Apr 06', score:71 }, { day:'Apr 07', score:72 },
+  { day:'Apr 08', score:71 }, { day:'Apr 09', score:71 }, { day:'Apr 10', score:70 },
+  { day:'Apr 11', score:71 }, { day:'Apr 12', score:73 },
+];
+
+const LEDGER = [
+  { id:1,  ts:'2026-04-12 07:00', device:'All Devices',          action:'Scheduled compliance scan completed — no new findings', type:'scan',   delta:0  },
+  { id:2,  ts:'2026-04-11 15:22', device:'Dell PowerEdge R740',  action:'iDRAC MFA enforcement applied to all admin accounts',   type:'config', delta:+2 },
+  { id:3,  ts:'2026-04-11 14:32', device:'Cisco ASR 1001-X',     action:'Configuration drift detected — ACL + unauthorized NTP', type:'alert',  delta:-1 },
+  { id:4,  ts:'2026-04-11 09:15', device:'Siemens S7-1500 PLC',  action:'Unauthorized firmware V2.8.1 flagged — CM.2.061 fail',  type:'alert',  delta:-2 },
+  { id:5,  ts:'2026-04-10 22:47', device:'TP-Link EAP670',       action:'CVE-2022-36158 detected — management interface exposed', type:'alert', delta:-3 },
+  { id:6,  ts:'2026-04-09 16:00', device:'Palo Alto PA-3260',    action:'Security policies tightened — 4 over-permissive rules removed', type:'config', delta:+1 },
+  { id:7,  ts:'2026-04-08 07:00', device:'Dell PowerEdge R740',  action:'BIOS attestation overdue — 12 days past quarterly schedule', type:'alert', delta:-1 },
+  { id:8,  ts:'2026-04-05 10:30', device:'Dell PowerEdge R740',  action:'iDRAC firmware patched: 4.38.00 → 4.40.00',            type:'patch',  delta:+2 },
+  { id:9,  ts:'2026-04-01 08:00', device:'All Devices',          action:'Monthly compliance scan — 2 new findings, 1 closed',    type:'scan',   delta:0  },
+  { id:10, ts:'2026-03-28 06:00', device:'TP-Link EAP670',       action:'CVE-2022-36158 first detected — CVSS 9.8 critical',     type:'alert',  delta:-8 },
+  { id:11, ts:'2026-03-25 14:00', device:'Cisco ASR 1001-X',     action:'ACL audit complete — 7 stale over-permissive rules removed', type:'config', delta:+1 },
+  { id:12, ts:'2026-03-20 11:00', device:'Cisco ASR 1001-X',     action:'SNMPv3 enforced org-wide — SNMPv2c deprecated',        type:'config', delta:+1 },
+  { id:13, ts:'2026-03-15 09:00', device:'Palo Alto PA-3260',    action:'Threat prevention content pack 8789 applied',          type:'patch',  delta:0  },
+  { id:14, ts:'2026-03-01 11:00', device:'All Devices',          action:'Quarterly review — media protection family gap closed', type:'assess', delta:+3 },
+  { id:15, ts:'2026-02-28 14:30', device:'Siemens S7-1500 PLC',  action:'Unauthorized OT network access by contractor — logged', type:'alert',  delta:-2 },
+  { id:16, ts:'2026-02-15 10:00', device:'Dell PowerEdge R740',  action:'RHEL 8.8 kernel patched — 3 CVEs resolved',            type:'patch',  delta:+2 },
+  { id:17, ts:'2026-02-01 08:00', device:'All Devices',          action:'Scheduled compliance scan completed',                  type:'scan',   delta:0  },
+  { id:18, ts:'2026-01-20 09:30', device:'Palo Alto PA-3260',    action:'GlobalProtect MFA enforced for all remote users',      type:'config', delta:+2 },
+  { id:19, ts:'2026-01-15 14:00', device:'All Devices',          action:'Annual risk assessment initiated — NIST 800-30',       type:'assess', delta:0  },
+  { id:20, ts:'2026-01-01 08:00', device:'All Devices',          action:'Assessment period Q1 2026 opened',                     type:'scan',   delta:0  },
+];
+
+/* ─────────────────── HELPERS ─────────────────── */
+
+function StatusBadge({ status }) {
+  const advanced = useContext(ModeCtx);
+  const map = {
+    'compliant':     'bg-teal-500/10 text-teal-400 border border-teal-500/30',
+    'at-risk':       'bg-amber-500/10 text-amber-400 border border-amber-500/30',
+    'non-compliant': 'bg-red-500/10  text-red-400  border border-red-500/30',
+  };
+  const advLabels  = { 'compliant':'Compliant',   'at-risk':'At Risk',     'non-compliant':'Non-Compliant'   };
+  const easyLabels = { 'compliant':'All Clear',   'at-risk':'Has Issues',  'non-compliant':'Needs Attention' };
+  const label = advanced ? advLabels[status] : easyLabels[status];
+  return (
+    <span className={`mono px-2 py-0.5 text-[10px] font-semibold tracking-widest uppercase ${map[status]}`}>
+      {label}
+    </span>
+  );
+}
+
+function SeverityBadge({ severity }) {
+  const advanced = useContext(ModeCtx);
+  const map = {
+    'high':   'bg-red-500/15 text-red-400  border border-red-500/40',
+    'medium': 'bg-amber-500/15 text-amber-400 border border-amber-500/40',
+    'low':    'bg-slate-500/15 text-slate-400 border border-slate-500/40',
+  };
+  const advLabels  = { 'high':'HIGH',   'medium':'MEDIUM',      'low':'LOW'   };
+  const easyLabels = { 'high':'URGENT', 'medium':'REVIEW SOON', 'low':'MINOR' };
+  return (
+    <span className={`mono px-2 py-0.5 text-[10px] font-bold tracking-widest uppercase ${map[severity]}`}>
+      {advanced ? advLabels[severity] : easyLabels[severity]}
+    </span>
+  );
+}
+
+function ControlStatusPill({ status }) {
+  const map = {
+    'Compliant':     'text-teal-400',
+    'Partial':       'text-amber-400',
+    'Non-Compliant': 'text-red-400',
+  };
+  return <span className={`mono text-xs font-semibold ${map[status] || 'text-slate-400'}`}>{status}</span>;
+}
+
+function ScoreBar({ score }) {
+  const color = score >= 80 ? '#00A896' : score >= 60 ? '#F59E0B' : '#EF4444';
+  return (
+    <div className="flex items-center gap-3">
+      <div className="flex-1 h-1 bg-navy-600 overflow-hidden">
+        <div className="h-full transition-all duration-700" style={{ width: `${score}%`, backgroundColor: color }} />
+      </div>
+      <span className="mono text-xs w-8 text-right shrink-0" style={{ color }}>{score}%</span>
+    </div>
+  );
+}
+
+function AlertDot({ sev }) {
+  const c = { high:'bg-red-500', medium:'bg-amber-500', low:'bg-slate-500' };
+  return <span className={`w-1.5 h-1.5 rounded-full shrink-0 mt-1.5 ${c[sev]}`} />;
+}
+
+function ComplianceGauge({ score }) {
+  const r = 54, cx = 64, cy = 64;
+  const circ = 2 * Math.PI * r;
+  const pct = score / 100;
+  const color = score >= 80 ? '#00A896' : score >= 60 ? '#F59E0B' : '#EF4444';
+  return (
+    <svg width="128" height="128" viewBox="0 0 128 128">
+      <circle cx={cx} cy={cy} r={r} fill="none" stroke="#1A3050" strokeWidth="10" />
+      <circle
+        cx={cx} cy={cy} r={r} fill="none"
+        stroke={color} strokeWidth="10"
+        strokeDasharray={circ}
+        strokeDashoffset={circ * (1 - pct)}
+        strokeLinecap="butt"
+        className="gauge-ring"
+        style={{ transition: 'stroke-dashoffset 1s ease' }}
+      />
+      <text x={cx} y={cy - 6} textAnchor="middle" fill={color} fontSize="22" fontWeight="700" fontFamily="JetBrains Mono">{score}%</text>
+      <text x={cx} y={cy + 14} textAnchor="middle" fill="#64748B" fontSize="9" fontFamily="Inter" letterSpacing="1.5">OVERALL</text>
+    </svg>
+  );
+}
+
+function IronTrustLogo({ size = 'md' }) {
+  const s = size === 'lg' ? 72 : size === 'sm' ? 28 : 40;
+  return (
+    <img src="bitmap.png" width={s} height={s} alt="IronTrust Cyber" style={{ objectFit: 'contain' }} />
+  );
+}
+
+/* ─────────────────── LANDING PAGE ─────────────────── */
+
+function LandingPage({ onEnter }) {
+  return (
+    <div className="min-h-screen flex flex-col" style={{ background: 'linear-gradient(160deg, #060E1A 0%, #0A1628 50%, #0D1E35 100%)' }}>
+      {/* Top bar */}
+      <header className="flex items-center justify-between px-10 py-5 border-b border-navy-700">
+        <div className="flex items-center gap-3">
+          <IronTrustLogo size="md" />
+          <div>
+            <div className="text-white font-bold text-base tracking-wide">IRONTRUST CYBER</div>
+            <div className="text-[10px] tracking-[0.2em] text-slate-500 uppercase">Defense-Grade Compliance</div>
+          </div>
+        </div>
+        <div className="flex items-center gap-6 text-sm text-slate-400">
+          <span className="hover:text-white cursor-pointer transition-colors">Platform</span>
+          <span className="hover:text-white cursor-pointer transition-colors">Solutions</span>
+          <span className="hover:text-white cursor-pointer transition-colors">About</span>
+          <button
+            onClick={onEnter}
+            className="px-4 py-2 text-xs font-semibold tracking-widest uppercase border border-teal-DEFAULT text-teal-DEFAULT hover:bg-teal-DEFAULT hover:text-navy-900 transition-all"
+          >Request Demo</button>
+        </div>
+      </header>
+
+      {/* Hero */}
+      <main className="flex-1 flex flex-col items-center justify-center px-6 text-center py-24">
+        <div className="mb-6">
+          <IronTrustLogo size="lg" />
+        </div>
+        <div className="mono text-[11px] tracking-[0.35em] text-teal-DEFAULT uppercase mb-5">
+          CMMC Level 2 · NIST 800-171 · Hardware & Firmware
+        </div>
+        <h1 className="text-5xl font-black text-white leading-tight mb-6 max-w-3xl" style={{ letterSpacing: '-0.02em' }}>
+          Continuous CMMC Compliance<br />
+          <span style={{ color: '#00A896' }}>at the Hardware Layer</span>
+        </h1>
+        <p className="text-slate-400 text-lg max-w-xl mb-10 leading-relaxed">
+          Real-time visibility into firmware integrity, device compliance status, and control gaps
+          across your entire DIB supply chain environment.
+        </p>
+        <div className="flex items-center gap-4">
+          <button
+            onClick={onEnter}
+            className="px-8 py-3.5 font-bold text-sm tracking-widest uppercase text-navy-900 teal-glow transition-all hover:brightness-110"
+            style={{ background: '#00A896' }}
+          >
+            Request Demo
+          </button>
+          <button className="px-8 py-3.5 font-semibold text-sm tracking-widest uppercase border border-navy-600 text-slate-400 hover:border-slate-500 hover:text-white transition-all">
+            View Platform
+          </button>
+        </div>
+
+        {/* Value props */}
+        <div className="grid grid-cols-3 gap-6 mt-24 max-w-4xl w-full">
+          {[
+            {
+              icon: (
+                <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
+                  <rect x="3" y="3" width="22" height="22" rx="0" stroke="#00A896" strokeWidth="1.5" fill="none"/>
+                  <path d="M8 14 L12 18 L20 10" stroke="#00A896" strokeWidth="2" strokeLinecap="square"/>
+                </svg>
+              ),
+              title: 'Monitor',
+              desc: 'Continuous firmware integrity monitoring across routers, PLCs, servers, and access points — with real-time alerting on baseline deviations.',
+            },
+            {
+              icon: (
+                <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
+                  <circle cx="9" cy="14" r="4" stroke="#00A896" strokeWidth="1.5" fill="none"/>
+                  <circle cx="19" cy="14" r="4" stroke="#00A896" strokeWidth="1.5" fill="none"/>
+                  <path d="M13 14 L15 14" stroke="#00A896" strokeWidth="1.5"/>
+                  <path d="M3 7 L3 21 M25 7 L25 21" stroke="#00A896" strokeWidth="1.5" strokeLinecap="square"/>
+                </svg>
+              ),
+              title: 'Integrate',
+              desc: 'Map every hardware device to its NIST 800-171 controls automatically. Identify gaps, track remediation, and maintain a living hardware inventory.',
+            },
+            {
+              icon: (
+                <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
+                  <rect x="5" y="2" width="18" height="24" rx="0" stroke="#00A896" strokeWidth="1.5" fill="none"/>
+                  <path d="M9 9 L19 9 M9 13 L19 13 M9 17 L14 17" stroke="#00A896" strokeWidth="1.5" strokeLinecap="square"/>
+                </svg>
+              ),
+              title: 'Document',
+              desc: 'Generate audit-ready SSP artifacts, evidence packages, and POA&M entries for every CMMC control family with a single click.',
+            },
+          ].map(({ icon, title, desc }) => (
+            <div key={title} className="card p-7 text-left hover:border-teal-DEFAULT/30 transition-all">
+              <div className="mb-4">{icon}</div>
+              <div className="text-white font-bold text-base tracking-wide mb-2">{title}</div>
+              <div className="text-slate-400 text-sm leading-relaxed">{desc}</div>
+            </div>
+          ))}
+        </div>
+
+        {/* Stats bar */}
+        <div className="mt-16 flex items-center gap-12 text-center">
+          {[['110+', 'CMMC Controls Mapped'],['24 / 7', 'Continuous Monitoring'],['< 15 min', 'Mean Detection Time'],['FedRAMP', 'Architecture Ready']].map(([val, label]) => (
+            <div key={label}>
+              <div className="mono text-2xl font-bold" style={{ color: '#00A896' }}>{val}</div>
+              <div className="text-xs text-slate-500 mt-1 tracking-wide">{label}</div>
+            </div>
+          ))}
+        </div>
+      </main>
+
+      <footer className="text-center py-5 border-t border-navy-700 text-xs text-slate-600 tracking-wide">
+        © 2026 Iron Cybersecurity Solutions LLC &nbsp;·&nbsp; CAGE CODE: 9XK42
+      </footer>
+    </div>
+  );
+}
+
+/* ─────────────────── NAVBAR ─────────────────── */
+
+function Navbar({ activeTab, setActiveTab, onLogout, advanced, setAdvanced }) {
+  const tabs = [
+    { id:'dashboard', label:'Dashboard' },
+    { id:'devices',   label:'Device Monitor' },
+    { id:'artifacts', label:'Artifact Generator' },
+    { id:'alerts',    label:'Alerts & Remediation' },
+  ];
+  return (
+    <header className="h-14 flex items-center justify-between px-8 border-b border-navy-700 shrink-0" style={{ background: '#0A1628' }}>
+      <div className="flex items-center gap-3">
+        <IronTrustLogo size="sm" />
+        <div className="text-white font-bold text-sm tracking-wider uppercase">IronTrust Cyber</div>
+        <div className="w-px h-4 bg-navy-600 mx-1" />
+        <div className="text-xs text-slate-500 tracking-wide">Apex Manufacturing LLC</div>
+      </div>
+      <nav className="flex items-center gap-1 h-full">
+        {tabs.map(t => (
+          <button
+            key={t.id}
+            onClick={() => setActiveTab(t.id)}
+            className={`nav-link h-full px-5 text-xs font-semibold tracking-widest uppercase transition-colors ${activeTab === t.id ? 'active text-teal-DEFAULT' : 'text-slate-400 hover:text-white'}`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </nav>
+      <div className="flex items-center gap-4">
+        {/* Easy / Advanced toggle */}
+        <div className="flex items-center overflow-hidden border border-navy-600" style={{ borderRadius:0 }}>
+          <button
+            onClick={() => setAdvanced(false)}
+            className="mono text-[10px] px-3 py-1.5 font-bold tracking-widest uppercase transition-all"
+            style={{ background: !advanced ? '#00A896' : 'transparent', color: !advanced ? '#0A1628' : '#64748B' }}
+          >
+            Easy
+          </button>
+          <div className="w-px h-4 bg-navy-600" />
+          <button
+            onClick={() => setAdvanced(true)}
+            className="mono text-[10px] px-3 py-1.5 font-bold tracking-widest uppercase transition-all"
+            style={{ background: advanced ? '#00A896' : 'transparent', color: advanced ? '#0A1628' : '#64748B' }}
+          >
+            Advanced
+          </button>
+        </div>
+        <div className="flex items-center gap-2">
+          <div className="w-2 h-2 rounded-full bg-teal-DEFAULT animate-pulse" />
+          <span className="mono text-[10px] text-teal-DEFAULT tracking-widest">LIVE</span>
+        </div>
+        <button onClick={onLogout} className="text-xs text-slate-500 hover:text-slate-300 transition-colors tracking-wide">Sign Out</button>
+      </div>
+    </header>
+  );
+}
+
+/* ─────────────────── HISTORICAL LEDGER (3D) ─────────────────── */
+
+function HistoricalLedger() {
+  const typeCfg = {
+    scan:   { label:'SCAN',   color:'#64748B' },
+    config: { label:'CONFIG', color:'#00A896' },
+    patch:  { label:'PATCH',  color:'#38BDF8' },
+    alert:  { label:'ALERT',  color:'#EF4444' },
+    assess: { label:'ASSESS', color:'#F59E0B' },
+  };
+  return (
+    <div style={{ height:260, overflowY:'auto' }}>
+      {LEDGER.map(entry => {
+        const tc = typeCfg[entry.type] || typeCfg.scan;
+        const deltaColor = entry.delta > 0 ? '#4ADE80' : entry.delta < 0 ? '#F87171' : '#64748B';
+        const deltaStr   = entry.delta > 0 ? `+${entry.delta}` : entry.delta < 0 ? `${entry.delta}` : '—';
+        const [dateStr, timeStr] = entry.ts.split(' ');
+        return (
+          <div key={entry.id} className="flex items-start gap-3 px-1 py-2.5 border-b border-navy-700/40 last:border-0">
+            <div className="mono text-[10px] text-slate-500 w-24 shrink-0 leading-relaxed">
+              {dateStr}<br />
+              <span className="text-slate-600">{timeStr}</span>
+            </div>
+            <div className="w-px self-stretch shrink-0" style={{ background:'#1A3050' }} />
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center gap-2 mb-0.5">
+                <span className="mono text-[9px] font-bold tracking-widest" style={{ color: tc.color }}>{tc.label}</span>
+                <span className="text-[10px] text-slate-500 truncate">{entry.device}</span>
+              </div>
+              <div className="text-xs text-slate-300 leading-snug">{entry.action}</div>
+            </div>
+            <div className="mono text-sm font-bold shrink-0 w-8 text-right" style={{ color: deltaColor }}>
+              {deltaStr}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/* ─────────────────── SCORE CHART (3D) ─────────────────── */
+
+function ScoreFluctuationChart() {
+  const RC = window.Recharts || {};
+  const { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip,
+          ResponsiveContainer, ReferenceDot, Label } = RC;
+
+  if (!AreaChart) {
+    return <div className="flex items-center justify-center h-40 mono text-xs text-slate-500">Loading chart…</div>;
+  }
+
+  const ChartTooltip = ({ active, payload, label }) => {
+    if (!active || !payload?.length) return null;
+    return (
+      <div style={{ background:'#0D1E35', border:'1px solid #1A3050', padding:'6px 10px' }}>
+        <div className="mono text-[10px] text-slate-400 mb-0.5">{label}</div>
+        <div className="mono text-sm font-bold" style={{ color:'#00A896' }}>{payload[0].value}%</div>
+      </div>
+    );
+  };
+
+  return (
+    <ResponsiveContainer width="100%" height={180}>
+      <AreaChart data={SCORE_HISTORY} margin={{ top:28, right:16, bottom:0, left:0 }}>
+        <defs>
+          <linearGradient id="scoreAreaGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="5%"  stopColor="#00A896" stopOpacity={0.22} />
+            <stop offset="95%" stopColor="#00A896" stopOpacity={0} />
+          </linearGradient>
+        </defs>
+        <CartesianGrid strokeDasharray="2 6" stroke="#1A3050" vertical={false} />
+        <XAxis
+          dataKey="day"
+          tick={{ fill:'#475569', fontSize:9, fontFamily:'JetBrains Mono' }}
+          tickLine={false} axisLine={false} interval={4}
+        />
+        <YAxis
+          domain={[58, 78]}
+          tick={{ fill:'#475569', fontSize:9, fontFamily:'JetBrains Mono' }}
+          tickLine={false} axisLine={false}
+          tickFormatter={v => `${v}%`} width={34}
+        />
+        <Tooltip content={<ChartTooltip />} />
+        <Area
+          type="monotone" dataKey="score"
+          stroke="#00A896" strokeWidth={2}
+          fill="url(#scoreAreaGrad)" dot={false}
+          activeDot={{ r:4, fill:'#00A896', stroke:'#0D1E35', strokeWidth:2 }}
+        />
+        <ReferenceDot x="Mar 28" y={65} r={5} fill="#EF4444" stroke="#0A1628" strokeWidth={2}>
+          <Label value="▼ CVE Detected" position="top" fill="#EF4444"
+            fontSize={9} fontFamily="JetBrains Mono" offset={10} />
+        </ReferenceDot>
+        <ReferenceDot x="Apr 04" y={69} r={5} fill="#00A896" stroke="#0A1628" strokeWidth={2}>
+          <Label value="▲ Patch Applied" position="top" fill="#00A896"
+            fontSize={9} fontFamily="JetBrains Mono" offset={10} />
+        </ReferenceDot>
+      </AreaChart>
+    </ResponsiveContainer>
+  );
+}
+
+/* ─────────────────── CONFIRMATION MODAL (3C) ─────────────────── */
+
+const ACTION_STATUS_MAP = {
+  'Apply Recommended Patch':    'compliant',
+  'Rollback to Last Known Good':'at-risk',
+  'Isolate Device from Network':'at-risk',
+  'Schedule Maintenance Window': null,
+  'Mark as Reviewed':            null,
+};
+
+// Score impact per device per action (points added to/subtracted from overall score)
+const ACTION_SCORE_DELTA = {
+  'Apply Recommended Patch':     { 1: +6, 2: +30, 3: 0,  4: 0,  5: +4  }, // full fix
+  'Rollback to Last Known Good': { 1: +3, 2: +15, 3: 0,  4: 0,  5: +2  }, // partial improvement
+  'Isolate Device from Network': { 1: +2, 2: +10, 3: +1, 4: +1, 5: +1  }, // containment
+  'Schedule Maintenance Window': { 1: 0,  2: 0,   3: 0,  4: 0,  5: 0   },
+  'Mark as Reviewed':            { 1: +1, 2: +1,  3: +1, 4: +1, 5: +1  },
+};
+
+const ACTION_DETAIL = {
+  'Apply Recommended Patch':    'Firmware and configuration will be updated to the latest approved baseline. Device status will be set to Compliant.',
+  'Schedule Maintenance Window':'A maintenance window will be created for the next available slot. No immediate configuration change will occur.',
+  'Rollback to Last Known Good':'Device will be reverted to the last verified firmware snapshot. Status will improve to At Risk pending full validation.',
+  'Isolate Device from Network':'Network VLAN access will be revoked for this device, containing any potential threat while remediation is planned.',
+  'Mark as Reviewed':           'Finding will be acknowledged and logged. No configuration change will be made. Useful for accepted risks.',
+};
+
+function ConfirmationModal({ modal, onConfirm, onCancel }) {
+  if (!modal) return null;
+  const device   = DEVICES.find(d => d.id === modal.deviceId);
+  const newStatus = ACTION_STATUS_MAP[modal.action];
+  const detail    = ACTION_DETAIL[modal.action] || '';
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center" style={{ background: 'rgba(6,14,26,0.88)' }}>
+      <div className="fade-in w-full max-w-md p-8" style={{ background:'#0D1E35', border:'1px solid #1A3050' }}>
+        <div className="mono text-[10px] text-teal-DEFAULT tracking-widest uppercase mb-1">Confirm Action</div>
+        <div className="text-white font-bold text-base mb-1">{modal.action}</div>
+        <div className="mono text-xs text-slate-400 mb-5">Target device: {device?.name}</div>
+        <div className="text-slate-300 text-sm leading-relaxed p-4 mb-6" style={{ background:'#060E1A', border:'1px solid #1A3050' }}>
+          {detail}
+          {newStatus && (
+            <div className="mt-3 mono text-xs" style={{ color: newStatus === 'compliant' ? '#00A896' : '#F59E0B' }}>
+              → Status will update to: {newStatus === 'compliant' ? 'COMPLIANT' : 'AT RISK'}
+            </div>
+          )}
+        </div>
+        <div className="flex gap-3">
+          <button onClick={onConfirm}
+            className="flex-1 py-2.5 text-xs font-bold tracking-widest uppercase"
+            style={{ background:'#00A896', color:'#0A1628' }}>
+            Confirm
+          </button>
+          <button onClick={onCancel}
+            className="flex-1 py-2.5 text-xs font-semibold tracking-widest uppercase border border-navy-600 text-slate-400 hover:border-slate-500 hover:text-white transition-all">
+            Cancel
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ─────────────────── DEVICE DETAIL CARD (3B) ─────────────────── */
+
+function DeviceDetailCard({ device, backupState, onAction, onTriggerBackup }) {
+  const [selectedAction, setSelectedAction] = useState('');
+  const scoreColor = device.deviceScore >= 80 ? '#00A896' : device.deviceScore >= 60 ? '#F59E0B' : '#EF4444';
+  const bkp = backupState || { status: 'missing', date: null, loading: false, progress: 0 };
+  const bkpCfg = {
+    current: { label:'Current', cls:'text-teal-400 border-teal-500/30 bg-teal-500/10' },
+    stale:   { label:'Stale',   cls:'text-amber-400 border-amber-500/30 bg-amber-500/10' },
+    missing: { label:'Missing', cls:'text-red-400 border-red-500/30 bg-red-500/10' },
+  }[bkp.status] || { label:'Unknown', cls:'text-slate-400 border-slate-500/30' };
+
+  return (
+    <div className="fade-in border-t border-navy-700" style={{ background: '#080F1C' }}>
+
+      {/* ── Top: equipment info + software ── */}
+      <div className="px-6 py-5 grid grid-cols-2 gap-8">
+        <div>
+          <div className="mono text-[10px] text-teal-DEFAULT tracking-widest uppercase mb-4">Equipment Detail</div>
+          <div className="space-y-2.5">
+            {[
+              ['Vendor',                  device.vendor],
+              ['Model',                   device.model],
+              ['Firmware Version',        device.firmware],
+              ['Last Known Good Firmware',device.lastKnownGoodFirmware],
+              ['Last Check-in',           device.lastCheckIn],
+              ['Last Checked',            device.lastChecked],
+            ].map(([label, value]) => (
+              <div key={label} className="flex items-start justify-between gap-6 border-b border-navy-700/50 pb-2">
+                <span className="text-slate-500 text-xs shrink-0">{label}</span>
+                <span className="mono text-xs text-slate-200 text-right">{value}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="space-y-5">
+          <div>
+            <div className="mono text-[10px] text-slate-500 uppercase tracking-widest mb-3">Running Services / Software Stack</div>
+            <div className="space-y-1.5">
+              {device.softwareStack.map(s => (
+                <div key={s} className="flex items-center gap-2">
+                  <span className="w-1.5 h-1.5 shrink-0" style={{ background:'#00A896', opacity:0.5 }} />
+                  <span className="text-xs text-slate-300">{s}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+          <div className="grid grid-cols-3 gap-3 border-t border-navy-700 pt-4">
+            <div className="text-center">
+              <div className="mono text-[10px] text-slate-500 mb-1 tracking-widest">VULNS</div>
+              <div className={`mono text-2xl font-bold ${device.vulnCount > 0 ? 'text-red-400' : 'text-teal-DEFAULT'}`}>{device.vulnCount}</div>
+            </div>
+            <div className="text-center">
+              <div className="mono text-[10px] text-slate-500 mb-1 tracking-widest">CONTROLS</div>
+              <div className="mono text-2xl font-bold text-white">{device.controlsAffected.length}</div>
+            </div>
+            <div className="text-center">
+              <div className="mono text-[10px] text-slate-500 mb-1 tracking-widest">SCORE</div>
+              <div className="mono text-2xl font-bold" style={{ color: scoreColor }}>{device.deviceScore}%</div>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {device.controlsAffected.map(c => (
+              <span key={c} className="mono text-[10px] px-2 py-0.5 border border-navy-600 text-teal-DEFAULT" style={{ background:'#112240' }}>{c}</span>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* ── Actions Menu (3C) ── */}
+      <div className="border-t border-navy-700 px-6 py-4">
+        <div className="mono text-[10px] text-slate-500 uppercase tracking-widest mb-3">Actions</div>
+        <div className="flex items-center gap-3">
+          <div className="relative flex-1 max-w-xs">
+            <select
+              value={selectedAction}
+              onChange={e => setSelectedAction(e.target.value)}
+              className="w-full text-xs px-3 py-2 appearance-none focus:outline-none focus:border-teal-DEFAULT transition-colors"
+              style={{ background:'#112240', border:'1px solid #1A3050', color: selectedAction ? '#E2E8F0' : '#64748B', fontFamily:'Inter,sans-serif' }}
+            >
+              <option value="">— Select an action —</option>
+              {['Apply Recommended Patch','Schedule Maintenance Window','Rollback to Last Known Good','Isolate Device from Network','Mark as Reviewed'].map(a => (
+                <option key={a} value={a} style={{ background:'#112240', color:'#E2E8F0' }}>{a}</option>
+              ))}
+            </select>
+            <div className="absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none">
+              <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="#64748B" strokeWidth="1.5"><path d="M2 4 L5 7 L8 4"/></svg>
+            </div>
+          </div>
+          <button
+            disabled={!selectedAction}
+            onClick={() => { if (selectedAction) { onAction(device.id, selectedAction); setSelectedAction(''); } }}
+            className="mono text-[10px] px-5 py-2 uppercase tracking-widest font-bold transition-all disabled:opacity-30 disabled:cursor-not-allowed"
+            style={{ background: selectedAction ? '#00A896' : '#1A3050', color: selectedAction ? '#0A1628' : '#64748B' }}
+          >
+            Execute
+          </button>
+        </div>
+      </div>
+
+      {/* ── Backup Manager (3C) ── */}
+      <div className="border-t border-navy-700 px-6 py-4 flex items-center justify-between">
+        <div>
+          <div className="mono text-[10px] text-slate-500 uppercase tracking-widest mb-1">Backup Manager</div>
+          <div className="mono text-xs text-slate-300">{bkp.date ? `Last backup: ${bkp.date}` : 'No backup on record'}</div>
+        </div>
+        <div className="flex items-center gap-4">
+          <span className={`mono text-[10px] px-2 py-0.5 border uppercase tracking-widest ${bkpCfg.cls}`}>{bkpCfg.label}</span>
+          {bkp.loading ? (
+            <div className="w-36">
+              <div className="mono text-[10px] text-teal-DEFAULT mb-1.5 animate-pulse">Backing up… {Math.round(bkp.progress)}%</div>
+              <div className="h-1 overflow-hidden" style={{ background:'#1A3050' }}>
+                <div className="h-full transition-all duration-300" style={{ width:`${bkp.progress}%`, background:'#00A896' }} />
+              </div>
+            </div>
+          ) : (
+            <button
+              onClick={() => onTriggerBackup(device.id)}
+              className="mono text-[10px] px-4 py-1.5 uppercase tracking-widest border border-navy-600 text-slate-400 hover:border-teal-DEFAULT hover:text-teal-DEFAULT transition-all"
+            >
+              Trigger Backup
+            </button>
+          )}
+        </div>
+      </div>
+
+    </div>
+  );
+}
+
+/* ─────────────────── AUDIT PACKAGE GENERATOR (3F) ─────────────────── */
+
+function AuditPackageGenerator({ advanced }) {
+  const [state, setState] = useState('idle'); // 'idle' | 'generating' | 'done'
+  const [progress, setProgress] = useState(0);
+  const [step, setStep] = useState('');
+
+  const steps = [
+    'Collecting SSP evidence artifacts…',
+    'Compiling POA&M findings…',
+    'Generating control narratives…',
+    'Packaging assessment artifacts…',
+    'Running integrity checksums…',
+    'Finalizing audit bundle…',
+  ];
+
+  const handleGenerate = () => {
+    setState('generating');
+    setProgress(0);
+    let prog = 0;
+    let stepIdx = 0;
+    setStep(steps[0]);
+    const tick = () => {
+      prog = Math.min(prog + 8 + Math.random() * 10, 100);
+      setProgress(Math.round(prog));
+      stepIdx = Math.min(Math.floor((prog / 100) * steps.length), steps.length - 1);
+      setStep(steps[stepIdx]);
+      if (prog < 100) setTimeout(tick, 320);
+      else setTimeout(() => setState('done'), 400);
+    };
+    setTimeout(tick, 200);
+  };
+
+  const handleReset = () => { setState('idle'); setProgress(0); };
+
+  return (
+    <div className="fixed bottom-6 right-6 z-50 flex flex-col items-end gap-2">
+      {/* Expanded panel when generating or done */}
+      {state !== 'idle' && (
+        <div className="card teal-glow p-5 w-80 fade-in">
+          {state === 'generating' && (
+            <>
+              <div className="flex items-center justify-between mb-3">
+                <div className="mono text-[10px] text-teal-400 tracking-widest font-semibold">
+                  {advanced ? 'GENERATING AUDIT PACKAGE' : 'BUILDING YOUR AUDIT FILE'}
+                </div>
+                <div className="mono text-[10px] text-slate-500">{progress}%</div>
+              </div>
+              <div className="w-full h-1.5 bg-navy-700 overflow-hidden mb-2">
+                <div className="h-full transition-all duration-300" style={{ width: `${progress}%`, background: 'linear-gradient(90deg, #008C7E, #00C4B0)' }} />
+              </div>
+              <div className="mono text-[10px] text-slate-500 leading-relaxed">{step}</div>
+            </>
+          )}
+          {state === 'done' && (
+            <>
+              <div className="flex items-center gap-2 mb-3">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#22C55E" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                  <polyline points="20 6 9 17 4 12"/>
+                </svg>
+                <div className="mono text-[10px] text-green-400 tracking-widest font-semibold">
+                  {advanced ? 'PACKAGE READY' : 'YOUR FILE IS READY'}
+                </div>
+              </div>
+              <div className="mono text-[10px] text-slate-400 mb-1">
+                IronTrust_AuditPkg_APEX_2026Q2.zip
+              </div>
+              <div className="mono text-[9px] text-slate-600 mb-4">
+                {advanced
+                  ? '6 artifacts · 14.2 MB · SHA-256 verified · 2026-04-13 07:14 UTC'
+                  : '6 compliance documents · 14.2 MB · Ready to submit'}
+              </div>
+              <div className="flex gap-2">
+                <button
+                  className="flex-1 mono text-[10px] py-1.5 font-semibold tracking-widest uppercase transition-all hover:brightness-110"
+                  style={{ background: '#00A89620', color: '#00A896', border: '1px solid #00A89640' }}
+                  onClick={() => alert('In production, this would download the signed audit package ZIP.')}
+                >
+                  Download
+                </button>
+                <button
+                  className="mono text-[10px] px-3 py-1.5 border border-navy-600 text-slate-500 hover:text-white hover:border-slate-500 transition-all tracking-widest uppercase"
+                  onClick={handleReset}
+                >
+                  ✕
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      {/* Floating trigger button */}
+      <button
+        onClick={state === 'idle' ? handleGenerate : undefined}
+        disabled={state === 'generating'}
+        className="flex items-center gap-2.5 px-5 py-3 mono text-[11px] font-semibold tracking-widest uppercase transition-all hover:brightness-110 disabled:opacity-60 disabled:cursor-not-allowed teal-glow"
+        style={{ background: '#00A896', color: '#0A1628', border: '1px solid #00C4B0' }}
+      >
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
+        </svg>
+        {state === 'generating'
+          ? (advanced ? 'Generating…' : 'Building File…')
+          : (advanced ? 'Generate Audit Package' : 'Build Audit File')}
+      </button>
+    </div>
+  );
+}
+
+/* ─────────────────── ASSESSMENT COUNTDOWN (3F) ─────────────────── */
+
+function AssessmentCountdown({ daysLeft, score, advanced }) {
+  // Readiness: need 70+ to pass; current trajectory based on score delta trend
+  const needed    = 70;
+  const gap       = needed - score;
+  const onTrack   = score >= needed || (gap <= 5 && daysLeft >= 20);
+  const predLabel = onTrack
+    ? (advanced ? 'ON TRACK TO PASS' : 'Looking good — keep it up')
+    : (advanced ? 'AT RISK OF FAILING' : 'Action needed before assessment');
+  const predColor = onTrack ? '#22C55E' : '#EF4444';
+
+  const urgency = daysLeft <= 14 ? 'high' : daysLeft <= 30 ? 'medium' : 'low';
+  const dayColor = urgency === 'high' ? '#EF4444' : urgency === 'medium' ? '#F59E0B' : '#00A896';
+
+  return (
+    <div className="card p-4 flex items-center gap-6 shrink-0" style={{ minWidth: 340 }}>
+      <div className="text-center shrink-0">
+        <div className="mono font-bold text-3xl leading-none" style={{ color: dayColor }}>{daysLeft}</div>
+        <div className="mono text-[9px] text-slate-500 tracking-widest mt-1">
+          {advanced ? 'DAYS TO C3PAO ASSESSMENT' : 'DAYS UNTIL AUDIT'}
+        </div>
+      </div>
+      <div className="border-l border-navy-600 pl-5 flex-1 min-w-0">
+        <div className="flex items-center gap-2 mb-1.5">
+          <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: predColor }} />
+          <span className="mono text-[10px] font-semibold tracking-wide" style={{ color: predColor }}>{predLabel}</span>
+        </div>
+        <div className="mono text-[10px] text-slate-500 leading-relaxed">
+          {advanced
+            ? `Score: ${score}% · Need: ${needed}% · Gap: ${gap > 0 ? '+' + gap + '% required' : 'None — maintain'}`
+            : `You need ${needed}% to pass${gap > 0 ? ` — you're ${gap}% short` : ' — you\'re above the limit'}`}
+        </div>
+        <div className="mt-2 w-full h-1 bg-navy-700 overflow-hidden">
+          <div className="h-full transition-all" style={{ width: `${Math.min(score, 100)}%`, background: predColor }} />
+        </div>
+        <div className="flex justify-between mono text-[8px] text-slate-600 mt-0.5">
+          <span>0%</span>
+          <span style={{ color: '#F59E0B' }}>{needed}% MIN</span>
+          <span>100%</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ─────────────────── CONTRACT RISK METER (3F) ─────────────────── */
+
+function ContractRiskMeter({ score, advanced }) {
+  // Derive risk tier from score (0-100)
+  const tiers = [
+    { label: 'LOW RISK',      easyLabel: 'Looking Good',    min: 80, color: '#22C55E', bg: 'rgba(34,197,94,0.08)',  border: 'rgba(34,197,94,0.25)' },
+    { label: 'ELEVATED RISK', easyLabel: 'Needs Attention', min: 65, color: '#F59E0B', bg: 'rgba(245,158,11,0.08)', border: 'rgba(245,158,11,0.25)' },
+    { label: 'HIGH RISK',     easyLabel: 'At Risk',         min: 50, color: '#EF4444', bg: 'rgba(239,68,68,0.08)',  border: 'rgba(239,68,68,0.25)' },
+    { label: 'CRITICAL RISK', easyLabel: 'Contract at Risk',min: 0,  color: '#DC2626', bg: 'rgba(220,38,38,0.12)',  border: 'rgba(220,38,38,0.4)'  },
+  ];
+  const tier = tiers.find(t => score >= t.min) || tiers[3];
+  const pct  = Math.round(score);
+  const showBanner = score < 60;
+
+  const segments = [
+    { label: advanced ? 'CRITICAL' : 'DANGER',   color: '#DC2626', width: '20%' },
+    { label: advanced ? 'HIGH'     : 'AT RISK',  color: '#EF4444', width: '15%' },
+    { label: advanced ? 'ELEVATED' : 'WATCH',    color: '#F59E0B', width: '20%' },
+    { label: advanced ? 'LOW'      : 'GOOD',     color: '#22C55E', width: '45%' },
+  ];
+  // Needle position: 0% = left (critical), 100% = right (low)
+  const needleLeft = `${Math.min(Math.max(pct, 2), 98)}%`;
+
+  return (
+    <div>
+      {showBanner && (
+        <div className="mb-3 flex items-center gap-3 px-4 py-2.5 border border-red-500/40 bg-red-500/10 mono text-[11px] text-red-400 tracking-wide">
+          <span className="w-2 h-2 rounded-full bg-red-400 animate-pulse shrink-0" />
+          {advanced
+            ? 'CONTRACT RISK WARNING: Score below 60% — DoD contract award eligibility is in jeopardy. Immediate POA&M action required.'
+            : 'WARNING: Your security score is too low to qualify for government contracts. Fix the urgent issues below immediately.'}
+        </div>
+      )}
+      <div className="card p-5" style={{ borderColor: tier.border, background: tier.bg }}>
+        <div className="flex items-center justify-between mb-3">
+          <div className="flex items-center gap-3">
+            <div className="mono text-[10px] text-slate-500 tracking-widest">
+              {advanced ? 'CONTRACT RISK METER' : 'CONTRACT ELIGIBILITY'}
+            </div>
+            <span className="mono text-[10px] px-2 py-0.5 font-bold tracking-widest"
+              style={{ background: tier.color + '20', color: tier.color, border: `1px solid ${tier.color}40` }}>
+              {advanced ? tier.label : tier.easyLabel}
+            </span>
+          </div>
+          <div className="mono text-[10px] text-slate-500">
+            {advanced
+              ? `CMMC Score: ${pct}% · Min Required: 70%`
+              : `Your score: ${pct}% · You need: 70% to qualify`}
+          </div>
+        </div>
+
+        {/* Segmented bar */}
+        <div className="relative">
+          <div className="flex h-3 overflow-hidden rounded-sm mb-1">
+            {segments.map((s, i) => (
+              <div key={i} style={{ width: s.width, background: s.color + '60', borderRight: i < segments.length-1 ? '1px solid #0A1628' : 'none' }} />
+            ))}
+          </div>
+          {/* Needle */}
+          <div className="absolute top-0 h-3 w-0.5 -translate-x-1/2" style={{ left: needleLeft, background: '#fff', boxShadow: '0 0 4px rgba(255,255,255,0.6)' }} />
+          {/* Segment labels */}
+          <div className="flex text-[9px] mono mt-0.5" style={{ color: '#475569' }}>
+            {segments.map((s, i) => (
+              <div key={i} style={{ width: s.width, color: s.color + 'aa' }} className="text-center">{s.label}</div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ─────────────────── DASHBOARD ─────────────────── */
+
+function Dashboard({ score: scoreOverride, setScore: setScoreOverride }) {
+  const [expandedDevice, setExpandedDevice] = useState(null);
+  const [modal,          setModal]          = useState(null);
+  const [deviceOverrides, setDeviceOverrides] = useState({});
+  const [backupStates,   setBackupStates]   = useState({
+    1: { status:'stale',   date:'2026-04-10  01:00 UTC', loading:false, progress:0 },
+    2: { status:'missing', date:null,                    loading:false, progress:0 },
+    3: { status:'current', date:'2026-04-12  07:00 UTC', loading:false, progress:0 },
+    4: { status:'stale',   date:'2026-04-08  03:00 UTC', loading:false, progress:0 },
+    5: { status:'current', date:'2026-04-11  01:00 UTC', loading:false, progress:0 },
+  });
+
+  const handleAction = (deviceId, action) => setModal({ deviceId, action });
+
+  const handleConfirm = () => {
+    const ns    = ACTION_STATUS_MAP[modal.action];
+    const delta = (ACTION_SCORE_DELTA[modal.action] || {})[modal.deviceId] || 0;
+    if (ns) setDeviceOverrides(prev => ({ ...prev, [modal.deviceId]: { status: ns } }));
+    if (delta !== 0) setScoreOverride(prev => Math.min(100, Math.max(0, prev + delta)));
+    setModal(null);
+  };
+
+  const handleTriggerBackup = (deviceId) => {
+    setBackupStates(prev => ({ ...prev, [deviceId]: { ...prev[deviceId], loading:true, progress:0 } }));
+    let prog = 0;
+    const tick = () => {
+      prog = Math.min(prog + 12 + Math.random() * 18, 100);
+      setBackupStates(prev => ({ ...prev, [deviceId]: { ...prev[deviceId], progress: Math.round(prog) } }));
+      if (prog < 100) setTimeout(tick, 280);
+      else setTimeout(() => setBackupStates(prev => ({
+        ...prev, [deviceId]: { status:'current', date:'2026-04-12  07:14 UTC', loading:false, progress:100 }
+      })), 400);
+    };
+    setTimeout(tick, 150);
+  };
+
+  const devices = DEVICES.map(d => ({ ...d, status: deviceOverrides[d.id]?.status || d.status }));
+  const compliant = devices.filter(d => d.status === 'compliant').length;
+  const atRisk    = devices.filter(d => d.status === 'at-risk').length;
+  const nonComp   = devices.filter(d => d.status === 'non-compliant').length;
+  const advanced  = useContext(ModeCtx);
+
+  return (
+    <div className="fade-in p-8 space-y-6">
+      {/* Sub-header */}
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-white font-bold text-xl tracking-tight">
+            {advanced ? 'Compliance Overview' : 'Security Overview'}
+          </h2>
+          <div className="text-slate-500 text-sm mt-0.5">
+            {advanced
+              ? 'CMMC Level 2 · Assessment period: Q2 2026 · Last sync: 2026-04-12 07:00 UTC'
+              : 'Your security status for Q2 2026 · Last updated: 2026-04-12 07:00 UTC'}
+          </div>
+        </div>
+        <div className="flex items-center gap-4">
+          <AssessmentCountdown daysLeft={47} score={scoreOverride} advanced={advanced} />
+          <div className="mono text-[10px] text-slate-500 tracking-widest border border-navy-600 px-3 py-1.5 self-start mt-1">
+            CONTRACTOR: APEX MANUFACTURING LLC · CAGE: 7TM83
+          </div>
+        </div>
+      </div>
+
+      {/* Contract Risk Meter (3F) */}
+      <ContractRiskMeter score={scoreOverride} advanced={advanced} />
+
+      {/* Top row: score + control families */}
+      <div className="grid grid-cols-12 gap-6">
+        {/* Gauge card */}
+        <div className="col-span-3 card p-6 flex flex-col items-center justify-center gap-4">
+          <ComplianceGauge score={scoreOverride} />
+          <div className="text-center">
+            <div className="text-white font-bold text-sm">{advanced ? 'CMMC Level 2' : 'Your Security Score'}</div>
+            <div className="text-slate-500 text-xs mt-0.5">{advanced ? `${scoreOverride} / 110 Controls Met` : `${scoreOverride} out of 110 checks passed`}</div>
+          </div>
+          <div className="w-full border-t border-navy-600 pt-4 grid grid-cols-3 gap-2 text-center">
+            <div>
+              <div className="text-teal-400 mono font-bold text-lg">{compliant}</div>
+              <div className="text-slate-500 text-[10px] mt-0.5 leading-tight">Compliant<br/>Devices</div>
+            </div>
+            <div>
+              <div className="text-amber-400 mono font-bold text-lg">{atRisk}</div>
+              <div className="text-slate-500 text-[10px] mt-0.5 leading-tight">At Risk<br/>Devices</div>
+            </div>
+            <div>
+              <div className="text-red-400 mono font-bold text-lg">{nonComp}</div>
+              <div className="text-slate-500 text-[10px] mt-0.5 leading-tight">Non-<br/>Compliant</div>
+            </div>
+          </div>
+        </div>
+
+        {/* Control families grid */}
+        <div className="col-span-9 card p-6">
+          <div className="flex items-center justify-between mb-5">
+            <div className="text-white font-semibold text-sm">{advanced ? 'Control Family Compliance — NIST 800-171 Rev 2' : 'Security Checklist Results'}</div>
+            <div className="mono text-[10px] text-slate-500">110 CONTROLS TOTAL</div>
+          </div>
+          <div className="grid grid-cols-2 gap-x-8 gap-y-3.5">
+            {CONTROL_FAMILIES.map(cf => (
+              <div key={cf.id}>
+                <div className="flex items-center justify-between mb-1.5">
+                  <div className="flex items-center gap-2">
+                    {advanced && <span className="mono text-[10px] text-teal-DEFAULT font-semibold">{cf.id}</span>}
+                    <span className="text-slate-300 text-xs">{advanced ? cf.name : cf.easyName}</span>
+                  </div>
+                  <span className="mono text-[10px] text-slate-500">{cf.satisfied}/{cf.total}</span>
+                </div>
+                <ScoreBar score={cf.score} />
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Bottom row: devices + alerts */}
+      <div className="grid grid-cols-12 gap-6">
+        {/* Hardware devices — expandable (3B) */}
+        <div className="col-span-7 card overflow-hidden">
+          <div className="flex items-center justify-between px-6 py-4 border-b border-navy-700">
+            <div className="text-white font-semibold text-sm">{advanced ? 'Hardware Devices' : 'Your Equipment'}</div>
+            <div className="mono text-[10px] text-slate-500">{DEVICES.length} ASSETS · CLICK ROW TO EXPAND</div>
+          </div>
+          <div className="divide-y divide-navy-700">
+            {devices.map(d => {
+              const isOpen = expandedDevice === d.id;
+              return (
+                <div key={d.id}>
+                  <div
+                    className="flex items-center justify-between px-6 py-3.5 cursor-pointer transition-colors"
+                    style={{ background: isOpen ? '#0D1E35' : 'transparent' }}
+                    onMouseEnter={e => { if (!isOpen) e.currentTarget.style.background = 'rgba(26,48,80,0.4)'; }}
+                    onMouseLeave={e => { if (!isOpen) e.currentTarget.style.background = 'transparent'; }}
+                    onClick={() => setExpandedDevice(isOpen ? null : d.id)}
+                  >
+                    <div className="flex items-center gap-3">
+                      <ChevronIcon open={isOpen} />
+                      <div className="w-7 h-7 flex items-center justify-center border border-navy-600 shrink-0">
+                        <DeviceIcon type={d.type} />
+                      </div>
+                      <div>
+                        <div className="text-white text-sm font-medium">{d.name}</div>
+                        <div className="mono text-[10px] text-slate-500 mt-0.5">{d.type} · {d.firmware}</div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-4">
+                      <div className="mono text-[10px] text-slate-500">{d.controlsAffected.length} controls</div>
+                      <StatusBadge status={d.status} />
+                    </div>
+                  </div>
+                  {isOpen && (
+                    <DeviceDetailCard
+                      device={d}
+                      backupState={backupStates[d.id]}
+                      onAction={handleAction}
+                      onTriggerBackup={handleTriggerBackup}
+                    />
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Recent alerts */}
+        <div className="col-span-5 card p-6">
+          <div className="flex items-center justify-between mb-5">
+            <div className="text-white font-semibold text-sm">{advanced ? 'Recent Alerts' : 'Recent Issues'}</div>
+            <span className="mono text-[10px] bg-red-500/15 text-red-400 border border-red-500/30 px-2 py-0.5">
+              2 CRITICAL
+            </span>
+          </div>
+          <div className="space-y-4">
+            {RECENT_ALERTS.map(a => (
+              <div key={a.id} className="flex items-start gap-2.5">
+                <AlertDot sev={a.sev} />
+                <div>
+                  <div className="text-xs text-slate-300 leading-snug">{advanced ? a.msg : a.easyMsg}</div>
+                  <div className="flex items-center gap-2 mt-1">
+                    <span className="mono text-[10px] text-slate-500">{a.time}</span>
+                    <span className="mono text-[10px] bg-navy-700 text-slate-400 px-1.5 py-0.5">{a.type}</span>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="mt-5 pt-4 border-t border-navy-700">
+            <div className="mono text-[10px] text-slate-500 tracking-wide">
+              NEXT ASSESSMENT WINDOW: 2026-06-01 · C3PAO: FORTIS ASSESSMENTS LLC
+            </div>
+          </div>
+        </div>
+      </div>
+      {/* ── Score Chart + Historical Ledger (3D) ── */}
+      <div className="grid grid-cols-12 gap-6">
+        <div className="col-span-7 card p-6">
+          <div className="flex items-center justify-between mb-1">
+            <div className="text-white font-semibold text-sm">Compliance Score — Last 30 Days</div>
+            <div className="flex items-center gap-5">
+              <div className="flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-red-500" />
+                <span className="mono text-[10px] text-slate-500">CVE Detected</span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full" style={{ background:'#00A896' }} />
+                <span className="mono text-[10px] text-slate-500">Patch Applied</span>
+              </div>
+            </div>
+          </div>
+          <ScoreFluctuationChart />
+        </div>
+        <div className="col-span-5 card p-6">
+          <div className="flex items-center justify-between mb-4">
+            <div className="text-white font-semibold text-sm">Historical Ledger</div>
+            <div className="mono text-[10px] text-slate-500">{LEDGER.length} EVENTS · SCROLL</div>
+          </div>
+          <HistoricalLedger />
+        </div>
+      </div>
+
+      <ConfirmationModal modal={modal} onConfirm={handleConfirm} onCancel={() => setModal(null)} />
+    </div>
+  );
+}
+
+function DeviceIcon({ type }) {
+  const paths = {
+    'Network Router': 'M4 8h16M4 12h16M10 6v2M14 6v2M10 14v2M14 14v2',
+    'Industrial Controller': 'M3 5h18v14H3V5zM7 9h2v2H7V9zM11 9h2v2H11V9zM15 9h2v2H15V9z',
+    'Application Server': 'M2 6h20v4H2V6zM2 14h20v4H2V14zM6 8h.01M6 16h.01',
+    'Wireless Access Point': 'M12 2C8 2 5 4 4 7M12 2c4 0 7 2 8 5M9 10c.7-1.4 1.8-2 3-2s2.3.6 3 2M12 15h.01M7 7c1.3-2 3-3 5-3s3.7 1 5 3',
+    'Next-Gen Firewall': 'M12 2L3 7v5c0 4.4 3.8 8.5 9 9.6 5.2-1.1 9-5.2 9-9.6V7l-9-5z',
+  };
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#00A896" strokeWidth="1.5" strokeLinecap="square">
+      <path d={paths[type] || paths['Application Server']} />
+    </svg>
+  );
+}
+
+/* ─────────────────── DEVICE MONITOR ─────────────────── */
+
+function DeviceMonitor() {
+  const [expanded, setExpanded] = useState(null);
+
+  return (
+    <div className="fade-in p-8">
+      <div className="flex items-center justify-between mb-6">
+        <div>
+          <h2 className="text-white font-bold text-xl tracking-tight">Device Monitor</h2>
+          <div className="text-slate-500 text-sm mt-0.5">Hardware inventory with NIST 800-171 control mapping · Click a row to expand</div>
+        </div>
+        <div className="flex items-center gap-3">
+          <div className="mono text-[10px] text-slate-500 border border-navy-600 px-3 py-1.5 flex items-center gap-2">
+            <span className="w-1.5 h-1.5 rounded-full bg-teal-DEFAULT" /> SCAN ACTIVE
+          </div>
+        </div>
+      </div>
+
+      <div className="card overflow-hidden">
+        {/* Table header */}
+        <div className="grid grid-cols-12 gap-0 border-b border-navy-600 bg-navy-700/50">
+          {['Device Name', 'Type', 'Firmware Version', 'Last Checked', 'Controls Affected', 'Status'].map((h, i) => (
+            <div key={h} className={`mono text-[10px] text-slate-500 uppercase tracking-widest px-5 py-3 ${i === 0 ? 'col-span-2' : i === 1 ? 'col-span-2' : i === 2 ? 'col-span-2' : i === 3 ? 'col-span-2' : i === 4 ? 'col-span-2' : 'col-span-2'}`}>
+              {h}
+            </div>
+          ))}
+        </div>
+
+        {/* Rows */}
+        {DEVICES.map(d => (
+          <div key={d.id}>
+            <div
+              className="row-expand grid grid-cols-12 border-b border-navy-700 last:border-0"
+              onClick={() => setExpanded(expanded === d.id ? null : d.id)}
+            >
+              <div className="col-span-2 px-5 py-4 flex items-center gap-2">
+                <ChevronIcon open={expanded === d.id} />
+                <span className="text-white text-sm font-medium">{d.name}</span>
+              </div>
+              <div className="col-span-2 px-5 py-4 flex items-center">
+                <span className="text-slate-400 text-xs">{d.type}</span>
+              </div>
+              <div className="col-span-2 px-5 py-4 flex items-center">
+                <span className="mono text-xs text-slate-300">{d.firmware}</span>
+              </div>
+              <div className="col-span-2 px-5 py-4 flex items-center">
+                <span className="mono text-xs text-slate-500">{d.lastChecked}</span>
+              </div>
+              <div className="col-span-2 px-5 py-4 flex items-center gap-1 flex-wrap">
+                {d.controlsAffected.map(c => (
+                  <span key={c} className="mono text-[10px] bg-navy-700 text-teal-DEFAULT px-1.5 py-0.5 border border-navy-600">{c}</span>
+                ))}
+              </div>
+              <div className="col-span-2 px-5 py-4 flex items-center">
+                <StatusBadge status={d.status} />
+              </div>
+            </div>
+
+            {/* Expanded detail */}
+            {expanded === d.id && (
+              <div className="fade-in bg-navy-950 border-b border-navy-600 px-8 py-6">
+                <div className="mono text-[10px] text-teal-DEFAULT tracking-widest mb-5 uppercase">
+                  NIST 800-171 Control Mapping — {d.name}
+                </div>
+                <div className="space-y-4">
+                  {d.controls.map(ctrl => (
+                    <div key={ctrl.id} className="grid grid-cols-12 gap-6 border-l-2 pl-5 py-1" style={{ borderColor: ctrl.status === 'Compliant' ? '#00A896' : ctrl.status === 'Partial' ? '#F59E0B' : '#EF4444' }}>
+                      <div className="col-span-2">
+                        <div className="mono text-sm font-semibold text-white">{ctrl.id}</div>
+                        <div className="mt-1"><ControlStatusPill status={ctrl.status} /></div>
+                      </div>
+                      <div className="col-span-4">
+                        <div className="text-xs text-slate-400 leading-relaxed">{ctrl.desc}</div>
+                      </div>
+                      <div className="col-span-6">
+                        <div className="mono text-[10px] text-slate-500 mb-1 uppercase tracking-widest">Gap / Finding</div>
+                        <div className="text-xs text-slate-300 leading-relaxed">{ctrl.gap}</div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function ChevronIcon({ open }) {
+  return (
+    <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="#64748B" strokeWidth="1.5" strokeLinecap="square"
+      style={{ transform: open ? 'rotate(90deg)' : 'rotate(0deg)', transition: 'transform 0.2s', flexShrink: 0 }}>
+      <path d="M4 2 L8 6 L4 10" />
+    </svg>
+  );
+}
+
+/* ─────────────────── ARTIFACT GENERATOR ─────────────────── */
+
+function ArtifactGenerator() {
+  const [selectedFamily, setSelectedFamily] = useState('');
+  const [artifact, setArtifact] = useState(null);
+  const [generating, setGenerating] = useState(false);
+
+  const familyOptions = [
+    { value:'AC', label:'Access Control (AC)' },
+    { value:'AU', label:'Audit & Accountability (AU)' },
+    { value:'CM', label:'Configuration Management (CM)' },
+    { value:'IA', label:'Identification & Authentication (IA)' },
+    { value:'IR', label:'Incident Response (IR)' },
+    { value:'MA', label:'Maintenance (MA)' },
+    { value:'MP', label:'Media Protection (MP)' },
+    { value:'PS', label:'Personnel Security (PS)' },
+    { value:'PE', label:'Physical Protection (PE)' },
+    { value:'RA', label:'Risk Assessment (RA)' },
+    { value:'SC', label:'System & Communications Protection (SC)' },
+    { value:'SI', label:'System & Information Integrity (SI)' },
+  ];
+
+  const handleGenerate = () => {
+    if (!selectedFamily) return;
+    setGenerating(true);
+    setArtifact(null);
+    setTimeout(() => {
+      setArtifact(ARTIFACT_DATA[selectedFamily]);
+      setGenerating(false);
+    }, 900);
+  };
+
+  const statusColor = artifact ? (
+    artifact.status === 'Implemented' ? '#00A896' :
+    artifact.status === 'Partially Implemented' ? '#F59E0B' : '#EF4444'
+  ) : '';
+
+  return (
+    <div className="fade-in p-8">
+      <div className="mb-6">
+        <h2 className="text-white font-bold text-xl tracking-tight">Artifact Generator</h2>
+        <div className="text-slate-500 text-sm mt-0.5">Generate audit-ready SSP control implementation artifacts for CMMC assessment evidence packages</div>
+      </div>
+
+      {/* Controls */}
+      <div className="card p-6 mb-6">
+        <div className="flex items-end gap-5">
+          <div className="flex-1 max-w-sm">
+            <label className="mono text-[10px] text-slate-500 uppercase tracking-widest block mb-2">Control Family</label>
+            <div className="relative">
+              <select
+                value={selectedFamily}
+                onChange={e => setSelectedFamily(e.target.value)}
+                className="w-full bg-navy-700 border border-navy-600 text-white text-sm px-4 py-2.5 appearance-none cursor-pointer focus:outline-none focus:border-teal-DEFAULT transition-colors"
+                style={{ fontFamily: 'Inter, sans-serif' }}
+              >
+                <option value="">— Select a control family —</option>
+                {familyOptions.map(o => (
+                  <option key={o.value} value={o.value}>{o.label}</option>
+                ))}
+              </select>
+              <div className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none">
+                <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="#64748B" strokeWidth="1.5">
+                  <path d="M2 4 L5 7 L8 4" />
+                </svg>
+              </div>
+            </div>
+          </div>
+          <div>
+            <label className="mono text-[10px] text-slate-500 uppercase tracking-widest block mb-2">Document Type</label>
+            <div className="bg-navy-700 border border-navy-600 text-slate-400 text-sm px-4 py-2.5 mono">SSP Control Narrative</div>
+          </div>
+          <div>
+            <label className="mono text-[10px] text-slate-500 uppercase tracking-widest block mb-2">Organization</label>
+            <div className="bg-navy-700 border border-navy-600 text-slate-400 text-sm px-4 py-2.5 mono">Apex Manufacturing LLC</div>
+          </div>
+          <button
+            onClick={handleGenerate}
+            disabled={!selectedFamily || generating}
+            className="px-7 py-2.5 text-sm font-bold tracking-widest uppercase transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+            style={{ background: selectedFamily && !generating ? '#00A896' : '#1A3050', color: selectedFamily && !generating ? '#0A1628' : '#64748B' }}
+          >
+            {generating ? 'Generating...' : 'Generate Artifact'}
+          </button>
+        </div>
+      </div>
+
+      {/* Generating indicator */}
+      {generating && (
+        <div className="card p-10 text-center">
+          <div className="mono text-xs text-teal-DEFAULT tracking-widest mb-3 animate-pulse">GENERATING ARTIFACT...</div>
+          <div className="text-slate-500 text-sm">Compiling control narrative and evidence summary</div>
+        </div>
+      )}
+
+      {/* Artifact output */}
+      {artifact && !generating && (
+        <div className="fade-in card overflow-hidden">
+          {/* Artifact toolbar */}
+          <div className="flex items-center justify-between px-6 py-3 border-b border-navy-700 bg-navy-700/40">
+            <div className="flex items-center gap-4">
+              <div className="mono text-[10px] text-teal-DEFAULT tracking-widest">SSP CONTROL NARRATIVE</div>
+              <div className="mono text-[10px] text-slate-500">APEX MANUFACTURING LLC · CMMC LEVEL 2</div>
+            </div>
+            <div className="flex items-center gap-3">
+              <span className="mono text-[10px] px-2 py-0.5 border" style={{ color: statusColor, borderColor: statusColor + '50', background: statusColor + '15' }}>
+                {artifact.status.toUpperCase()}
+              </span>
+              <button
+                onClick={() => alert('PDF generation would be handled by a server-side process in production. This is a demo artifact.')}
+                className="flex items-center gap-2 px-4 py-1.5 text-xs font-semibold tracking-widest uppercase border border-navy-600 text-slate-400 hover:border-teal-DEFAULT hover:text-teal-DEFAULT transition-all"
+              >
+                <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="square">
+                  <path d="M2 9 L10 9 M6 2 L6 7 M4 5 L6 7 L8 5" />
+                </svg>
+                Download PDF
+              </button>
+            </div>
+          </div>
+
+          {/* Artifact content */}
+          <div className="artifact-block">
+{`================================================================================
+  SYSTEM SECURITY PLAN (SSP) — CONTROL IMPLEMENTATION NARRATIVE
+  CMMC Level 2 / NIST SP 800-171 Rev 2
+================================================================================
+
+ORGANIZATION:         Apex Manufacturing LLC
+CAGE CODE:            7TM83
+ASSESSMENT PERIOD:    Q2 2026 (2026-04-01 to 2026-06-30)
+PREPARED BY:          ${artifact.reviewer}
+REVIEW DATE:          ${artifact.reviewDate}
+CLASSIFICATION:       CUI // CONTROLLED UNCLASSIFIED INFORMATION
+
+────────────────────────────────────────────────────────────────────────────────
+SECTION 1 — CONTROL IDENTIFICATION
+────────────────────────────────────────────────────────────────────────────────
+
+  Control Family:     ${artifact.familyName}
+  Control ID:         ${artifact.controlId}
+  Control Title:      ${artifact.controlTitle}
+
+  NIST 800-171 Rev 2 Requirement:
+    "${ARTIFACT_DATA[selectedFamily].controlTitle}"
+
+────────────────────────────────────────────────────────────────────────────────
+SECTION 2 — IMPLEMENTATION STATUS
+────────────────────────────────────────────────────────────────────────────────
+
+  Implementation Status:   ${artifact.status}
+  Responsible Party:       ${artifact.responsible}
+  Inherited Controls:      None (standalone implementation)
+
+────────────────────────────────────────────────────────────────────────────────
+SECTION 3 — IMPLEMENTATION NARRATIVE
+────────────────────────────────────────────────────────────────────────────────
+
+${artifact.narrative.split('\n').map(l => l ? '  ' + l : '').join('\n')}
+
+────────────────────────────────────────────────────────────────────────────────
+SECTION 4 — EVIDENCE SUMMARY
+────────────────────────────────────────────────────────────────────────────────
+
+${artifact.evidence.split(' | ').map(e => '  • ' + e).join('\n')}
+
+────────────────────────────────────────────────────────────────────────────────
+SECTION 5 — ASSESSMENT NOTES
+────────────────────────────────────────────────────────────────────────────────
+
+  Assessor Note:    Evidence package compiled via IronTrust Cyber platform v3.2.1.
+                    Artifact integrity hash: SHA-256 pending final export.
+                    This document is intended for C3PAO review and POA&M tracking.
+
+────────────────────────────────────────────────────────────────────────────────
+SIGNATURES
+────────────────────────────────────────────────────────────────────────────────
+
+  Prepared By:   ${artifact.reviewer}
+                 Date: ${artifact.reviewDate}
+
+  Reviewed By:   [Pending ISSO Signature]
+                 Date: _______________
+
+  Approved By:   [Pending CISO Signature]
+                 Date: _______________
+
+================================================================================
+  IRONTRUST CYBER — CONTINUOUS CMMC COMPLIANCE PLATFORM
+  Generated: ${artifact.reviewDate} 07:00 UTC  |  Document ID: SSP-${selectedFamily}-2026Q2-001
+================================================================================`}
+          </div>
+        </div>
+      )}
+
+      {/* Empty state */}
+      {!artifact && !generating && (
+        <div className="card p-16 text-center border-dashed">
+          <svg width="48" height="48" viewBox="0 0 48 48" fill="none" stroke="#1A3050" strokeWidth="2" strokeLinecap="square" className="mx-auto mb-5">
+            <rect x="8" y="4" width="32" height="40" />
+            <path d="M16 16h16M16 22h16M16 28h10" />
+          </svg>
+          <div className="text-slate-600 text-sm">Select a control family and click Generate Artifact<br/>to produce an audit-ready SSP narrative</div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ─────────────────── ALERTS & REMEDIATION ─────────────────── */
+
+function AlertsRemediation() {
+  const advanced = useContext(ModeCtx);
+  const score    = useContext(ScoreCtx);
+  const [expanded, setExpanded] = useState(null);
+  const high   = ALERTS.filter(a => a.severity === 'high').length;
+  const medium = ALERTS.filter(a => a.severity === 'medium').length;
+  const low    = ALERTS.filter(a => a.severity === 'low').length;
+
+  return (
+    <div className="fade-in p-8">
+      <div className="flex items-center justify-between mb-6">
+        <div>
+          <h2 className="text-white font-bold text-xl tracking-tight">{advanced ? 'Alerts & Remediation' : 'Issues & Fixes'}</h2>
+          <div className="text-slate-500 text-sm mt-0.5">{advanced ? 'Open findings requiring action · POA&M candidates' : 'Problems that need your attention'}</div>
+        </div>
+        <div className="flex items-center gap-3">
+          <div className="mono text-[10px] flex items-center gap-2 bg-red-500/10 text-red-400 border border-red-500/25 px-3 py-1.5">
+            <span className="w-1.5 h-1.5 rounded-full bg-red-400" /> {high} {advanced ? 'HIGH' : 'URGENT'}
+          </div>
+          <div className="mono text-[10px] flex items-center gap-2 bg-amber-500/10 text-amber-400 border border-amber-500/25 px-3 py-1.5">
+            <span className="w-1.5 h-1.5 rounded-full bg-amber-400" /> {medium} {advanced ? 'MEDIUM' : 'REVIEW'}
+          </div>
+          <div className="mono text-[10px] flex items-center gap-2 bg-slate-500/10 text-slate-400 border border-slate-500/25 px-3 py-1.5">
+            <span className="w-1.5 h-1.5 rounded-full bg-slate-400" /> {low} {advanced ? 'LOW' : 'MINOR'}
+          </div>
+        </div>
+      </div>
+
+      <div className="space-y-3">
+        {ALERTS.map(a => {
+          const isOpen = expanded === a.id;
+          const borderCol = a.severity === 'high' ? '#EF4444' : a.severity === 'medium' ? '#F59E0B' : '#64748B';
+          const bgOpen = a.severity === 'high' ? 'bg-red-500/5' : a.severity === 'medium' ? 'bg-amber-500/5' : 'bg-slate-500/5';
+          return (
+            <div key={a.id} className={`card card-hover cursor-pointer transition-all border-l-2`} style={{ borderLeftColor: borderCol }}
+              onClick={() => setExpanded(isOpen ? null : a.id)}>
+              <div className="flex items-center justify-between px-6 py-4">
+                <div className="flex items-center gap-4 flex-1 min-w-0">
+                  <SeverityBadge severity={a.severity} />
+                  <div className="min-w-0">
+                    <div className="text-white text-sm font-medium truncate">{advanced ? a.title : a.easyTitle}</div>
+                    <div className="flex items-center gap-3 mt-0.5">
+                      <span className="mono text-[10px] text-slate-500">{a.device}</span>
+                      {advanced && <><span className="text-navy-600">·</span>
+                      <span className="mono text-[10px] text-teal-DEFAULT">{a.control}</span></>}
+                      <span className="text-navy-600">·</span>
+                      <span className="mono text-[10px] text-slate-500">{a.time}</span>
+                    </div>
+                  </div>
+                </div>
+                <ChevronIcon open={isOpen} />
+              </div>
+
+              {isOpen && (
+                <div className={`fade-in border-t border-navy-700 px-6 py-5 ${bgOpen}`}>
+                  <div className="grid grid-cols-2 gap-8">
+                    <div>
+                      <div className="mono text-[10px] text-slate-500 uppercase tracking-widest mb-2">{advanced ? 'Finding Description' : 'What happened'}</div>
+                      <div className="text-slate-300 text-sm leading-relaxed">{advanced ? a.description : a.easyDescription}</div>
+                    </div>
+                    <div>
+                      <div className="mono text-[10px] tracking-widest uppercase mb-2" style={{ color: borderCol }}>
+                        {advanced ? 'Recommended Remediation Action' : 'What to do'}
+                      </div>
+                      <div className="text-sm leading-relaxed text-slate-300">{advanced ? a.action : a.easyAction}</div>
+                    </div>
+                  </div>
+                  {/* Remediation Effort Estimator (3F) */}
+                  <div className="mt-4 flex items-center gap-3 px-4 py-3 border border-navy-600 bg-navy-800/40">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#00A896" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
+                    </svg>
+                    <span className="mono text-[10px] text-slate-400 tracking-wide">
+                      {advanced ? 'REMEDIATION EFFORT ESTIMATE' : 'HOW LONG WILL THIS TAKE?'}
+                    </span>
+                    <span className="mono text-[10px] font-semibold text-white">
+                      ~{a.effortHours}h
+                    </span>
+                    <span className="text-navy-600">·</span>
+                    <span className="mono text-[10px] text-teal-400 font-semibold">
+                      +{a.scoreGain} {advanced ? 'pts' : 'score points'}
+                    </span>
+                    <span className="text-navy-600">·</span>
+                    <span className="mono text-[10px] text-slate-500">
+                      {advanced
+                        ? `Score after fix: ~${score + a.scoreGain}% · ${score + a.scoreGain >= 70 ? 'Meets' : 'Still below'} passing threshold`
+                        : `Your score would go from ${score}% → ${score + a.scoreGain}% after fixing this`}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-4 mt-3 pt-3 border-t border-navy-700">
+                    <button
+                      className="mono text-[10px] px-4 py-1.5 uppercase tracking-widest font-semibold transition-all hover:brightness-110"
+                      style={{ background: borderCol + '20', color: borderCol, border: `1px solid ${borderCol}50` }}
+                      onClick={e => { e.stopPropagation(); alert('Finding assigned to remediation workflow.'); }}
+                    >
+                      {advanced ? 'Assign to POA&M' : 'Add to Fix List'}
+                    </button>
+                    <button
+                      className="mono text-[10px] px-4 py-1.5 uppercase tracking-widest font-semibold border border-navy-600 text-slate-400 hover:border-slate-500 hover:text-white transition-all"
+                      onClick={e => { e.stopPropagation(); alert('Ticket created in connected ticketing system.'); }}
+                    >
+                      {advanced ? 'Create Ticket' : 'Assign to Someone'}
+                    </button>
+                    <button
+                      className="mono text-[10px] px-4 py-1.5 uppercase tracking-widest font-semibold border border-navy-600 text-slate-400 hover:border-slate-500 hover:text-white transition-all"
+                      onClick={e => { e.stopPropagation(); alert('Finding marked as acknowledged.'); }}
+                    >
+                      Acknowledge
+                    </button>
+                    <div className="flex-1" />
+                    <div className="mono text-[10px] text-slate-600 tracking-wide">
+                      {advanced ? `FINDING ID: ITC-04${40 + a.id - 1} · OPEN · UNASSIGNED` : `Issue #ITC-04${40 + a.id - 1} · Open`}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Footer summary */}
+      <div className="mt-6 card p-5 flex items-center justify-between">
+        <div className="mono text-[10px] text-slate-500 tracking-widest">
+          {ALERTS.length} OPEN FINDINGS · LAST SCAN: 2026-04-12 07:00 UTC · NEXT SCAN: 2026-04-12 19:00 UTC
+        </div>
+        <div className="mono text-[10px] text-slate-500">
+          POA&amp;M EXPORT: <span className="text-teal-DEFAULT cursor-pointer hover:underline" onClick={() => alert('POA&M export would generate an Excel/PDF package in production.')}>DOWNLOAD XLSX</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ─────────────────── APP SHELL ─────────────────── */
+
+function App() {
+  const [page, setPage] = useState('landing'); // 'landing' | 'app'
+  const [activeTab, setActiveTab] = useState('dashboard');
+  const [advanced, setAdvanced] = useState(true);
+  const [score, setScore] = useState(73); // lifted from Dashboard so all tabs share it
+
+  if (page === 'landing') {
+    return <LandingPage onEnter={() => setPage('app')} />;
+  }
+
+  return (
+    <ModeCtx.Provider value={advanced}>
+      <ScoreCtx.Provider value={score}>
+        <div className="h-screen flex flex-col overflow-hidden" style={{ background: '#0A1628' }}>
+          <Navbar activeTab={activeTab} setActiveTab={setActiveTab} onLogout={() => setPage('landing')} advanced={advanced} setAdvanced={setAdvanced} />
+          <main className="flex-1 overflow-y-auto">
+            {activeTab === 'dashboard' && <Dashboard score={score} setScore={setScore} />}
+            {activeTab === 'devices'   && <DeviceMonitor />}
+            {activeTab === 'artifacts' && <ArtifactGenerator />}
+            {activeTab === 'alerts'    && <AlertsRemediation />}
+          </main>
+          <AuditPackageGenerator advanced={advanced} />
+        </div>
+      </ScoreCtx.Provider>
+    </ModeCtx.Provider>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+</script>
+</body>
+</html>
